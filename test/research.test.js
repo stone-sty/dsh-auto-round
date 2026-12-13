@@ -56,6 +56,14 @@ test('reject active jobs, stale tokens, missing evidence, old or escaped files a
   await save('BACKLOG.md', backlog.replace('8 | pending','8 | done'))
   await save('EXPERIMENT_LOG.md','实验 B')
   await assert.rejects(verify({metrics:{ score:'0.1' }}), /数值指标/)
+  for (const metrics of [{}, {gate:false}, [1,true], null]) {
+    await assert.rejects(verify({metrics}), /数值指标/)
+  }
+  for (const extra of [null, 'true', [1], {score:1}]) {
+    await assert.rejects(verify({metrics:{score:1,extra}}), /请检查：extra/)
+  }
+  const mixed = {score:0, gate_a_pass:true, gate_b_pass:false}
+  assert.deepEqual((await verify({metrics:mixed})).metrics, mixed)
   await assert.rejects(verify({artifacts:['satrans/EXPERIMENT_LOG.md']}), /独立/)
   const retry = await prepare(round)
   assert.deepEqual(retry.pending, ['3','8'])

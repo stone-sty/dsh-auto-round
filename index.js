@@ -483,6 +483,16 @@ function createRunner(ctx, config, primary, settings = {}) {
   // was committed. Verify the exact message ID without waking its agent.
   async function recoverReceipt(persistence, record) {
     const receipt = record.receipts?.at(-1)
+    // 2.0.0 saved this specific validation failure only after DSH completion.
+    // Recheck the original artifacts without sending a new prompt or resuming.
+    if (receipt?.status === 'stopped' && receipt.reason === '实验缺少真实数值指标。'
+      && record.lab?.reason === receipt.reason && receipt.round?.runId
+      && receipt.index === record.cursor && receipt.messageId === record.inFlight
+      && receipt.deliveredAt && receipt.endedAt && record.deliveries[receipt.index] === receipt.sessionId) {
+      await confirmResearch(record, receipt)
+      await writeMirror()
+      return
+    }
     if (!receipt || !['running', 'sending'].includes(receipt.status)) return
     const history = receipt.index < record.cursor
     if (!history && (record.inFlight !== receipt.messageId || receipt.index !== record.cursor)) return
@@ -1186,11 +1196,13 @@ function createRunner(ctx, config, primary, settings = {}) {
       await persistState()
       return false
     }
-    lab.results.push({ ...result, sessionId: receipt.sessionId })
+    const endedAt = receipt.endedAt ?? result.endedAt
+    lab.results.push({ ...result, endedAt, sessionId: receipt.sessionId })
     lab.reason = result.pauseReason
     if (lab.reason) paused = true
     receipt.title = result.title
     finishReceipt({ receipt }, 'done', 'completed')
+    receipt.endedAt = endedAt
     record.cursor++
     record.rounds++
     delete record.inFlight
