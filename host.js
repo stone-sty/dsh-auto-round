@@ -2,6 +2,7 @@
  * offline tools. The DSH storage domain is isolated from the Schedule service.
  */
 import { createHash } from 'node:crypto'
+import { rm } from 'node:fs/promises'
 
 const snapshotSchema = {
   parse(value) {
@@ -34,6 +35,12 @@ export function createStorage(ctx, readJson, writeJson) {
     if (opening) await (await opening).close()
   })
   return {
+    // Called only for the fresh UUID of a failed project creation.
+    async discard(path) {
+      await pending
+      await rm(path, { force: true })
+      if (service) await (await table()).delete(key(path))
+    },
     async read(path) {
       const file = await readJson(path)
       if (file !== undefined || !service) return file

@@ -643,3 +643,80 @@ test('reload rechecks the old mixed metrics failure once without starting anothe
     await api.unload()
   }
 })
+
+test('empty project selects main; missing or malformed POST data has a useful error', async t => {
+  const api = await setup(t)
+  const state = await projectRequest(api,'state',null,'')
+  assert.equal((await state.json()).counts.total,2)
+  for (const body of [undefined,'{','null','[]']) {
+    const res = await api.routes.projects(new Request('http://localhost/projects',{method:'POST',body}))
+    assert.equal(res.status,400)
+    assert.match((await res.json()).error,/JSON/)
+  }
+  assert.equal(api.runs.length,0)
+})
+
+test('bad legacy backlog keeps the snapshot available, then recovers after correction',async t=>{
+  const api=await setup(t)
+  await mkdir(join(api.dir,'satrans'))
+  const path=join(api.dir,'satrans','BACKLOG.md')
+  for(const [source,pattern] of [['bad',/表头/],[header+'|1|pending|A|\n|1|pending|B|',/编号重复/]]){
+    await writeFile(path,source)
+    const state=await api.state()
+    assert.match(state.problem,pattern)
+    assert.equal(state.tasks.length,2)
+    assert.deepEqual(state.history,[])
+    assert.equal(state.paused,true)
+  }
+  await writeFile(path,header+'|1|pending|A|')
+  assert.equal((await api.state()).problem,'')
+})
+
+test('mount is opt-in for clean labs only, never an ordinary or unresolved queue', async t => {
+  const queue = {cursor:0, rounds:0, deliveries:{}, lab:{id:'lab',memory:'.',base:0,results:[],goal:'x',prompt:'y'}}
+  for (const [startOnMount,record] of [[true,undefined],[false,queue],[true,{...queue,userPaused:true}], [true,{...queue,inFlight:'old'}],
+    [true,{...queue,reservation:{index:0}}],[true,{...queue,lab:{...queue.lab,reason:'blocked'}}]]) {
+    const api=await setup(t,{startOnMount},record && {queue:record})
+    assert.equal((await api.state()).paused,true)
+    assert.equal(api.runs.length,0)
+  }
+  const api=await setup(t,{startOnMount:true},{queue})
+  assert.equal((await api.state()).chainActive,true)
+  assert.equal(api.runs.length,1)
+})
+
+test('bundle with no queuePath uses a registered workspace, no phantom main or automatic start',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'dsh-profile-'))
+  const previous=process.env.DSH_HOME
+  process.env.DSH_HOME=dir
+  t.after(async()=>{
+    if(previous===undefined)delete process.env.DSH_HOME
+    else process.env.DSH_HOME=previous
+    await rm(dir,{recursive:true,force:true})
+  })
+  const config={queuePath:'',workspaces:[{id:'local',title:'本机',path:dir}]}
+  const api=await setup(t,config)
+  assert.deepEqual(await (await api.routes.projects()).json(),[])
+  const choices=await (await api.routes.projects(new Request('http://localhost/projects?setup=1'))).json()
+  assert.deepEqual(choices,[{id:'local',name:'本机'}])
+  const {id}=await (await projectRequest(api,'projects',{...labForm,workspace:'local'})).json()
+  assert.ok(id)
+  const snapshot=await (await projectRequest(api,'state',null,id)).json()
+  assert.equal(snapshot.queuePath,join(dir,'auto-round','queue.json.'+id+'.json'))
+  assert.equal(snapshot.lab.goal,labForm.goal)
+  assert.equal(api.runs.length,0)
+  await api.unload()
+  const reload=await setup(t,config)
+  assert.equal((await (await reload.routes.projects()).json())[0].id,id)
+})
+
+test('catalog write failure rolls back new project files and leaves main intact',async t=>{
+  const api=await setup(t)
+  await api.state()
+  await mkdir(join(api.dir,'tasks.json.projects.json'))
+  const res=await projectRequest(api,'projects',labForm)
+  assert.equal(res.status,400)
+  const {readdir}=await import('node:fs/promises')
+  assert.deepEqual((await readdir(api.dir)).filter(name=>name.endsWith('.tmp') || /^tasks\.json\.[a-f0-9-]{36}\./.test(name)),[])
+  assert.equal((await api.state()).counts.total,2)
+})

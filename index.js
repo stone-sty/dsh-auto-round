@@ -41,9 +41,10 @@
 
 import { labSettings, researchPrompt, prepareRound, verifyRound, memorySnapshot, liveTraining, defaultInstructions } from './research.js'
 import { activate, addReceipt, createStorage, finishReceipt } from './host.js'
-import { readFile, writeFile, rename, mkdir, stat } from 'node:fs/promises'
+import { readFile, writeFile, rename, mkdir, stat, rm } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
+import { homedir } from 'node:os'
 
 /** Cordis plugin identity. */
 const name = 'auto-round'
@@ -68,7 +69,7 @@ const Config = await (async () => {
   try {
     const { default: z } = await import('@deepseek-ai/schemastery')
     return z.object({
-      queuePath: z.string().volatile(),
+      queuePath: z.string().default('').volatile(),
       statePath: z.string().default('').volatile(),
       maxRounds: z.number().default(25).volatile(),
       idleDelayMs: z.number().default(0).volatile(),
@@ -165,10 +166,9 @@ function readConfigValue(reader) {
  */
 function resolveOptions(config) {
   const raw = config ?? {}
-  const queuePath = readConfigValue(raw.queuePath)
-  if (typeof queuePath !== 'string' || queuePath.trim().length === 0) {
-    throw new Error('auto-round: config.queuePath is required (absolute path to a JSON task queue)')
-  }
+  const configured = readConfigValue(raw.queuePath) ?? ''
+  if (typeof configured !== 'string') throw new Error('queuePath 必须是文件路径。')
+  const queuePath = configured.trim() || resolve(process.env.DSH_HOME || join(homedir(), '.dsh'), 'auto-round', 'queue.json')
   const maxRounds = readConfigValue(raw.maxRounds) ?? 25
   if (!Number.isInteger(maxRounds) || maxRounds < 1) {
     throw new Error('auto-round: config.maxRounds must be a positive integer')
@@ -187,13 +187,12 @@ function resolveOptions(config) {
   const httpApi = readConfigValue(raw.httpApi) !== false
   const mirrorPath = readConfigValue(raw.mirrorPath)
   return {
-    queuePath,
+    queuePath, hasMain: Boolean(configured.trim()),
     statePath: typeof statePath === 'string' && statePath.length > 0 ? statePath : `${queuePath}.state.json`,
     maxRounds,
     idleDelayMs,
     includeSubagents,
-    // Mounting the plugin over an already-idle session must not silently begin
-    // work; the first round is triggered by a finished task instead.
+    // Opt-in only. A normal new-session queue always needs a user action.
     startOnMount,
     sessionMode,
     sessionCwd: typeof sessionCwd === 'string' ? sessionCwd.trim() : '',
@@ -219,8 +218,13 @@ async function readJsonIfPresent(path) {
 async function writeJsonAtomic(path, value) {
   await mkdir(dirname(path), { recursive: true })
   const temporary = `${path}.${process.pid}.${randomUUID()}.tmp`
-  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-  await rename(temporary, path)
+  try {
+    await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+    await rename(temporary, path)
+  } catch (error) {
+    await rm(temporary, { force: true })
+    throw error
+  }
 }
 
 /**
@@ -233,21 +237,25 @@ function apply(ctx, config) {
   const storage = createStorage(ctx, readJsonIfPresent, writeJsonAtomic)
   const projects = new Map()
   const catalogPath = options.queuePath + '.projects.json'
-  projects.set('main', { id: 'main', runner: createRunner(ctx, config, true, { storage }) })
+  if (options.hasMain) projects.set('main', { id: 'main', runner: createRunner(ctx, config, true, { storage }) })
   if (!options.httpApi) return
 
   function workspaceChoices() {
     const cwd = options.sessionCwd || dirname(options.queuePath)
-    const entries = [{ id: 'default', name: basename(cwd) || cwd, cwd }]
+    const entries = options.hasMain || options.sessionCwd ? [{ id: 'default', name: basename(cwd) || cwd, cwd }] : []
     for (const w of ctx.get('workspaceRegistry')?.list?.() ?? []) {
       if (!w.path || entries.some(entry => entry.cwd === w.path)) continue
       entries.push({ id: String(w.id), name: w.title || basename(w.path), cwd: w.path })
     }
     return entries
   }
-  function mount(entry) {
-    const { id, name, cwd, backlog, content } = entry
+  function validateEntry({ id, name, cwd }) {
     if (!/^[a-f0-9-]{36}$/.test(id) || projects.has(id) || !name?.trim()) throw new Error('大任务目录无效')
+    if (cwd != null && (typeof cwd !== 'string' || !cwd.trim())) throw new Error('工作区路径无效')
+  }
+  function mount(entry) {
+    validateEntry(entry)
+    const { id, name, cwd, backlog, content } = entry
     const runner = createRunner(ctx, {
       queuePath: options.queuePath + '.' + id + '.json', sessionMode: 'new',
       sessionCwd: cwd || options.sessionCwd, sessionPreset: options.sessionPreset,
@@ -292,17 +300,18 @@ function apply(ctx, config) {
     const advance = body.advance ?? 'auto'
     if (!['new', 'new_once'].includes(target) || !['auto', 'step'].includes(advance)) throw new Error('执行规则无效')
     const entry = { id, name, cwd: workspace.cwd, content, target, advance }
+    validateEntry(entry)
     const queuePath = options.queuePath + '.' + id + '.json'
-    let tasks = []
+    let tasks = [], initialState
     if (source === 'lab') {
       const lab = labSettings(id, body)
       entry.content = ''
       entry.target = 'new'
       entry.advance = 'auto'
-      await storage.write(queuePath + '.state.json', {
+      initialState = {
         unit: { name: 'auto-round', version: 1 },
         sessions: { queue: { cursor: 0, rounds: 0, legacy: 0, deliveries: {}, lab } }
-      })
+      }
     } else if (source === 'backlog') {
       if (!content) throw new Error('请填写通用提示词。')
       const backlog = body.backlog ?? 'satrans/BACKLOG.md'
@@ -314,17 +323,28 @@ function apply(ctx, config) {
       tasks = parseIdeas(raw).filter(row => row.pending).map(row => ({
         ideaId: row.id, title: '#' + row.id + ' · ' + row.title, prompt: content
       }))
-      await storage.write(queuePath + '.state.json', {
+      initialState = {
         unit: { name: 'auto-round', version: 1 },
         sessions: { queue: { cursor: 0, rounds: 0, legacy: 0, deliveries: {}, template: content } }
-      })
+      }
     } else if (typeof body.items === 'string') {
       tasks = body.items.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(prompt => ({ prompt }))
     }
     const entries = [...projects.values()].filter(p => p.entry).map(p => p.entry)
-    await storage.write(queuePath, { tasks })
-    await storage.write(catalogPath, [...entries, entry])
-    mount(entry)
+    normalizeTasks({ tasks })
+    let published = false
+    try {
+      if (initialState) await storage.write(queuePath + '.state.json', initialState)
+      await storage.write(queuePath, { tasks })
+      await storage.write(catalogPath, [...entries, entry])
+      published = true
+      mount(entry)
+    } catch (error) {
+      if (published) await storage.write(catalogPath, entries)
+      await storage.discard(queuePath)
+      if (initialState) await storage.discard(queuePath + '.state.json')
+      throw error
+    }
     return { id, name }
   }
   ctx.inject(['connection'], scope => {
@@ -334,17 +354,21 @@ function apply(ctx, config) {
         async fetch(request) {
           try {
             await (loaded ??= loadProjects())
-            const id = request?.url ? new URL(request.url, 'http://localhost').searchParams.get('project') ?? 'main' : 'main'
+            const id = request?.url ? new URL(request.url, 'http://localhost').searchParams.get('project')?.trim() || 'main' : 'main'
             const project = projects.get(id)
-            if (!project) return Response.json({ error: '找不到大任务' }, { status: 404 })
-            const body = methods[0] === 'POST' || request?.method === 'POST' ? await request.json() : null
+            if (!project && path !== 'projects') return Response.json({ error: '找不到大任务' }, { status: 404 })
+            let body = null
+            if (methods[0] === 'POST' || request?.method === 'POST') {
+              try { body = await request?.json() } catch { throw new Error('请提供有效的 JSON 请求体。') }
+              if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('请求体必须是 JSON 对象。')
+            }
             if (path === 'projects' && !body && request?.url && new URL(request.url, 'http://localhost').searchParams.has('setup')) {
               return Response.json(await Promise.all(workspaceChoices().map(async ({ id, name, cwd }) => {
                 const found = await stat(join(cwd, 'satrans', 'BACKLOG.md')).then(s => s.isFile(), () => false)
                 return found ? { id, name, memory: 'satrans' } : { id, name }
               })))
             }
-            const result = await handler(project.runner, body)
+            const result = await handler(project?.runner, body)
             return result instanceof Response ? result : Response.json(result)
           } catch (error) {
             return Response.json({ error: error.message }, { status: 400 })
@@ -364,7 +388,7 @@ function apply(ctx, config) {
       }
       return runner.control(body)
     }))
-    void projects.get('main').runner.mirror()
+    void projects.get('main')?.runner.mirror()
   })
 }
 
@@ -391,8 +415,13 @@ function createRunner(ctx, config, primary, settings = {}) {
   let active
   let stopped = false
   let problem = ''
+  let pendingDrives = 0
   function enqueue(fn, driver = false) {
-    const result = serial.then(fn)
+    if (driver) pendingDrives++
+    const result = serial.then(async () => {
+      try { return await fn() }
+      finally { if (driver) pendingDrives-- }
+    })
     serial = result.catch(error => {
       if (!driver) { ctx.logger.warn(renderThrown(error)); return }
       paused = true
@@ -605,7 +634,7 @@ function createRunner(ctx, config, primary, settings = {}) {
       await ctx.get('sessionPersistence')?.stat?.(sessionId))
     const agent = await activate(ctx, sessionId, options, !exists, true)
     if (agent.inbox?.nextTurn?.length || agent.status === 'running' ||
-      agent.session.events?.some?.(e => e.type === 'user/message')) {
+      agent.session.surface?.nodes?.length || agent.session.events?.some?.(e => e.type === 'user/message')) {
       throw new Error('预留对话已在使用，已停止重复投递。')
     }
     return { sessionId, agent }
@@ -778,7 +807,12 @@ function createRunner(ctx, config, primary, settings = {}) {
     if (options.sessionMode === 'new') {
       await enqueue(async () => {
         if (stopped || active?.history) return
+        await ensureState()
         paused = action === 'pause'
+        if (primary && progress.queue.lab && Boolean(progress.queue.userPaused) !== paused) {
+          progress.queue.userPaused = paused
+          await persistState()
+        }
         if (!paused && !active) {
           refreshOptions()
           await ensureState()
@@ -821,7 +855,11 @@ function createRunner(ctx, config, primary, settings = {}) {
     // Keep pause and history available even while the agent rewrites the table.
     const memory = profile && await memorySnapshot(cwd(), profile, parseIdeas)
       .catch(error => ({ ideas: [], readError: renderThrown(error) }))
-    const ideas = memory?.ideas ?? await readIdeas()
+    let readError = memory?.readError
+    const ideas = memory?.ideas ?? await readIdeas().catch(error => {
+      readError = renderThrown(error)
+      return []
+    })
     const lab = profile && {
       ...profile, ...memory, effectivePrompt: researchPrompt(profile),
       live: await liveTraining(cwd(), profile, active?.round),
@@ -836,7 +874,7 @@ function createRunner(ctx, config, primary, settings = {}) {
       cursor: driverRecord?.cursor ?? 0,
       rounds: driverRecord?.rounds ?? 0,
       chainActive: Boolean(active),
-      problem: chainProblem() || memory?.readError || '',
+      problem: readError || chainProblem(),
       paused,
       lab, defaultInstructions, defaultMemory: backlog.startsWith('satrans/') && ideas ? 'satrans' : '.',
       target: lab ? 'new' : settings.target ?? 'new',
@@ -1180,6 +1218,7 @@ function createRunner(ctx, config, primary, settings = {}) {
     paused = false
     problem = ''
     lab.reason = ''
+    if (primary) record.userPaused = false
     await deliver({ agent, index, sessionId, round, continued: Boolean(existing), messageId: message.id,
       admitted: false, completed: false }, message, title)
   }
@@ -1440,10 +1479,16 @@ function createRunner(ctx, config, primary, settings = {}) {
 
     if (options.sessionMode !== 'new') {
       for (const agent of ctx.agents.list()) requestDrive(stateFor(agent))
-    } else if (options.startOnMount) {
-      void ensureState().then(() => {
-        if (!progress.queue.lab && !progress.queue.inFlight) return handleControl({ action: 'resume' })
-      }).catch(error => ctx.logger.warn(renderThrown(error)))
+    } else if (primary && options.startOnMount) {
+      // Fresh-session queues require a click. Only a clean lab may opt in.
+      void enqueue(async () => {
+        await ensureState()
+        const record = progress.queue
+        if (stopped || !record.lab || record.userPaused || record.lab.reason || record.inFlight || record.reservation) return
+        paused = false
+        await driveChain()
+        await writeMirror()
+      }, true)
     }
 
     if (options.sessionMode === 'new') {
@@ -1473,9 +1518,9 @@ function createRunner(ctx, config, primary, settings = {}) {
 
   const respond = ({ status, value }) => Response.json(value, { status })
   return {
-    snapshot: buildSnapshot, mirror: writeMirror,
+    snapshot: buildSnapshot, mirror: () => enqueue(writeMirror),
     configureLab: body => enqueue(() => configureLab(body)),
-    busy: () => Boolean(active) || (options.sessionMode === 'new' && !paused),
+    busy: () => Boolean(active) || pendingDrives > 0,
     control: body => handleControl(body).then(respond),
     remove: index => handleDeleteTask(index).then(respond),
     async add(body) {

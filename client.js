@@ -444,7 +444,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'ar-page' },
         h('style', null, css),
         h('div', { className: 'ar-split' },
-        h('div', { className: 'ar-scroll', inert: editing ? true : undefined }, h('div', { className: 'ar-content' },
+        h('div', { className: 'ar-scroll', inert: editing ? '' : undefined }, h('div', { className: 'ar-content' },
           h('div', { className: 'ar-heading' },
             h('h1', null, '自主科研'),
             h('button', { className: 'ar-btn ar-btnPrimary ar-projectNew', type: 'button', disabled: editing,
@@ -519,6 +519,8 @@ window.__ModuleLoader__.load({
             if (!res.ok) throw new Error('无法获取工作区');
             const options = await res.json();
             setChoices(options);
+            if (options.length) setWorkspace(options[0].id);
+            if (!options.length) setError('请先在 DSH 添加工作区。');
           }).catch(err => { if (!controller.signal.aborted) setError(err.message); });
         return () => controller.abort();
       }, []);
@@ -676,7 +678,10 @@ window.__ModuleLoader__.load({
       const refresh = React.useCallback(async () => {
         try {
           const response = await fetch(endpoint(API_STATE), { cache: 'no-store' });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          if (!response.ok) {
+            const body = await response.json().catch(() => null);
+            throw new Error(body?.error || 'HTTP ' + response.status);
+          }
           const value = await response.json();
           setState(value);
           setError(null);
@@ -840,7 +845,7 @@ window.__ModuleLoader__.load({
                 )
               : null,
             error
-              ? h('div', { className: 'ar-notice' }, h('p', null, `无法连接协调器：${error}`))
+              ? h('div', { className: 'ar-notice' }, h('p', null, `读取任务失败：${error}`))
               : null,
             actionError
               ? h('div', { className: 'ar-notice' },
@@ -895,7 +900,7 @@ window.__ModuleLoader__.load({
                       : statusFilter !== 'all' ? `没有${STATUS_TABS.find(t => t.id === statusFilter)?.label ?? ''}的任务`
                       : '队列为空 — 在下方输入框添加任务提示词'),
                 )
-              : h('ul', { className: 'ar-list', 'aria-label': '任务队列', 'aria-busy': !state },
+              : h('ul', { className: 'ar-list', 'aria-label': '任务队列', 'aria-busy': !state && !error },
                   rows.map(task => h(TaskRow, {
                     key: task.index, task,
                     selected: selected === task.index,
@@ -974,29 +979,31 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'uiWorkspace', 'remoteAccess', 'sessions', 'workspaces'],
+      inject: ['slots', 'uiWorkspace', 'sessions', 'workspaces'],
       apply(ctx) {
-        ctx.remoteAccess.whenAccess('auto-round/panel', function* () {
-          yield ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
-            name: 'sidebar.panellist',
-            id: 'auto-round',
-            order: 12,
-            label: '自动轮次',
-          }, PanelIcon));
-          yield ctx.slots.inject('main', () => ctx.slots.register({
-            name: 'main',
-            key: 'auto-round',
-            inject: () => ({
-              onOpenSession: sessionId => {
-                const workspaces = ctx.workspaces?.list.getSnapshot();
-                if (workspaces?.archivedSessionIds?.includes(sessionId)) throw new Error('对话已归档，请先恢复。');
-                const sessions = ctx.sessions?.list.getSnapshot();
-                if (sessions?.byId && !sessions.byId[sessionId]) throw new Error('对话尚未同步或已删除。');
-                return ctx.uiWorkspace.openSession(sessionId);
-              },
-            }),
-          }, Panel));
-        });
+        ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: 'auto-round',
+          order: 12,
+          label: '自动轮次',
+        }, PanelIcon));
+        ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main',
+          key: 'auto-round',
+          inject: () => ({
+            onOpenSession: sessionId => {
+              const workspaces = ctx.workspaces.list.getSnapshot();
+              const sessions = ctx.sessions.list.getSnapshot();
+              if (workspaces.state === 'error') throw new Error('工作区加载失败，请稍后重试。');
+              if (sessions.phase === 'pending' || workspaces.phase === 'pending') {
+                throw new Error('正在同步对话列表，请稍后重试。');
+              }
+              if (workspaces.archivedSessionIds.includes(sessionId)) throw new Error('对话已归档，请先恢复。');
+              if (!sessions.ids.includes(sessionId)) throw new Error('找不到关联对话，请检查是否已删除。');
+              return ctx.uiWorkspace.openSession(sessionId);
+            },
+          }),
+        }, Panel));
       },
     };
   },
