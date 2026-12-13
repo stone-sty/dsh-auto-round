@@ -169,7 +169,12 @@ export async function verifyRound(cwd, lab, round, parse, scan = workspaceTraini
   if (phase === 'experiment') {
     if (!round.pending.includes(id) || !ideas.some(row => row.id === id && row.done)) throw new Error('所选灵感未从 pending 更新为 done。')
     if (ideas.some(row => row.id !== id && row.done && round.pending.includes(row.id))) throw new Error('一轮只能验收一项实验。')
-    if (Array.isArray(metrics) || !Object.keys(metrics).length || !Object.values(metrics).every(Number.isFinite)) throw new Error('实验缺少真实数值指标。')
+    const values = Object.values(metrics)
+    if (typeof metrics !== 'object' || Array.isArray(metrics) || !values.some(Number.isFinite)) {
+      throw new Error('实验 metrics 至少需要一个有限数值指标，布尔值仅可作为辅助判断。')
+    }
+    const invalid = Object.keys(metrics).filter(key => !Number.isFinite(metrics[key]) && typeof metrics[key] !== 'boolean')
+    if (invalid.length) throw new Error('实验指标仅支持有限数值或布尔值，请检查：' + invalid.join('、'))
     await fresh(join(lab.memory, 'EXPERIMENT_LOG.md'))
     if (!artifacts.some(file => !/(\bBACKLOG|EXPERIMENT_LOG|FINDINGS|BEST_MODEL|RESEARCH_SUMMARY|EXPERIMENT_PROTOCOL)\.md$/i.test(file))) throw new Error('需要独立的实验结果文件。')
   } else {

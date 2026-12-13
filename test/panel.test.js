@@ -2,133 +2,137 @@ import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import React from 'react'
+import { create, act } from 'react-test-renderer'
 
-test('list buttons open the selected session and continue only stopped rows', async () => {
-  const tasks = ['done', 'stopped', 'pending'].map((status, index) => ({
-    index, status, sessionId: index < 2 ? 'chat-' + index : null, prompt: 'test'
-  }))
-  const state = { tasks, paused: true, sessionMode: 'new' }
-  state.history = [{ index: 0, sessionId: 'earlier', status: 'done', title: '之前的投递', prompt: '当时的内容' }]
-  let view = null, panel, opened, sent, history = false
-  const buttons = []
-  const react = {
-    useCallback: fn => fn, useEffect() {},
-    createElement(type, props, ...children) {
-      if (type.name === 'Detail') return type(props)
-      if (type.name === 'ProjectList') return type(props)
-      if (typeof type === 'function') return type(props)
-      if (type === 'button') buttons.push({ ...props, label: children[0] })
-    }
-  }
+const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+const project = {id:'main', name:'脑机接口科研', counts:{done:1,total:3}, paused:true}
+const state = {paused:true, sessionMode:'new', tasks:[], history:[]}
+
+async function render(t, fetch, context = {}) {
+  let tree, panel, props
   const host = {
-    remoteAccess: { whenAccess(key, fn) { Array.from(fn()) } },
-    slots: {
-      inject(key, fn) { fn() },
-      register(slot, component) { if (slot.name === 'main') panel = () => {
-        let hook = 0
-        react.useState = value => {
-          hook++
-          if (hook === 1) return [view, v => { view = v }]
-          if (view && hook === 5) return [history, value => { history = value }]
-          if (hook === 2) return [view ? state : [{ id: 'main', name: '脑机接口科研', counts: { done: 1, total: 3 } }], () => {}]
-          return [value, () => {}]
-        }
-        buttons.length = 0
-        component(slot.inject())
-      } }
-    },
-    uiWorkspace: { openSession(id) { opened = id } }
+    slots: { inject(key, fn) { fn() }, register(slot, component) {
+      if (slot.name === 'main') { panel = component; props = slot.inject() }
+    } },
+    ...context
   }
-  runInNewContext(await readFile(new URL('../client.js', import.meta.url), 'utf8'), {
-    window: { __ModuleLoader__: { load(module) { module.factory(() => react).apply(host) } } },
-    async fetch(path, options) {
-      if (path.endsWith('/control?project=main')) sent = JSON.parse(options.body)
-      return { ok: true, json: async () => state }
-    }
+  runInNewContext(source, {
+    window:{__ModuleLoader__:{load(module) { module.factory(() => React).apply(host) }}},
+    AbortController, setTimeout, clearTimeout, setInterval, clearInterval, fetch
   })
-  panel()
-  assert.equal(buttons.some(b => b.label === '打开关联对话'), false)
-  buttons.find(b => b.className === 'ar-project').onClick()
-  panel()
-  const open = buttons.filter(b => b.label === '打开关联对话')
-  const resume = buttons.filter(b => b.label === '继续执行')
-  assert.equal(open.length, 2)
-  assert.equal(resume.length, 1)
-  open[0].onClick()
-  assert.equal(opened, 'chat-0')
-  open[1].onClick()
-  assert.equal(opened, 'chat-1')
-  assert.equal(sent, undefined)
-  buttons.find(b => b.label === '执行历史').onClick()
-  panel()
-  assert.equal(buttons.filter(b => b.label === '打开关联对话').length, 1)
-  buttons.find(b => b.label === '打开关联对话').onClick()
-  assert.equal(opened, 'earlier')
-  buttons.find(b => b.label === '子任务').onClick()
-  panel()
-  buttons.find(b => b.label === '继续执行').onClick()
-  buttons.find(b => b.label === '‹ 返回大任务列表').onClick()
-  panel()
-  assert.ok(buttons.some(b => b.className === 'ar-project'))
-  assert.deepEqual(sent, { action: 'continue', index: 1, sessionId: 'chat-1' })
+  await act(async () => { tree = create(React.createElement(panel, props)) })
+  t.after(() => act(() => tree.unmount()))
+  const all = type => tree.root.findAllByType(type)
+  const buttons = text => all('button').filter(el => el.children.includes(text))
+  const click = (text,index=0) => act(async () => {
+    const el = buttons(text)[index]
+    assert.ok(el, text)
+    assert.ok(!el.props.disabled, text)
+    await el.props.onClick()
+  })
+  const enter = () => act(async () => tree.root.findByProps({className:'ar-project'}).props.onClick())
+  return { all, buttons, click, enter, text: () => JSON.stringify(tree.toJSON()) }
+}
+
+test('open, continue and history use the selected session and respect catalog readiness', async t => {
+  const tasks = ['done','stopped','pending'].map((status,index) => ({
+    index,status,sessionId:index<2?'chat-'+index:null,prompt:'test'
+  }))
+  const history = [{index:0,sessionId:'earlier',status:'done',title:'之前的投递',prompt:'当时的内容'}]
+  const sessions = {phase:'pending',ids:[],byId:{}}
+  const workspaces = {phase:'ready',archivedSessionIds:['chat-0']}
+  const opened = [], sent = []
+  const ui = await render(t, async (url,opts) => {
+    if (url.endsWith('/control?project=main')) sent.push(JSON.parse(opts.body))
+    return Response.json(url.endsWith('/projects') ? [project] : {...state,tasks,history})
+  }, {
+    sessions:{list:{getSnapshot:()=>sessions}},workspaces:{list:{getSnapshot:()=>workspaces}},
+    uiWorkspace:{openSession:id=>opened.push(id)}
+  })
+  const open = i=>ui.click('打开关联对话',i)
+  assert.equal(ui.buttons('打开关联对话').length,0)
+  await ui.enter()
+  assert.equal(ui.buttons('打开关联对话').length,2)
+  assert.equal(ui.buttons('继续执行').length,1)
+  await open(0)
+  assert.match(ui.text(),/正在同步/)
+  sessions.phase='ready'
+  await open(0)
+  assert.match(ui.text(),/已归档/)
+  workspaces.archivedSessionIds=[]
+  await open(0)
+  assert.match(ui.text(),/找不到关联对话/)
+  assert.deepEqual(opened,[])
+  sessions.ids=['chat-0','chat-1','earlier']
+  await open(0)
+  await open(1)
+  await ui.click('执行历史')
+  assert.equal(ui.buttons('打开关联对话').length,1)
+  await open(0)
+  assert.deepEqual(opened,['chat-0','chat-1','earlier'])
+  assert.deepEqual(sent,[])
+  await ui.click('子任务')
+  await ui.click('继续执行')
+  await ui.click('‹ 返回大任务列表')
+  assert.equal(ui.buttons('＋ 新建科研任务').length,1)
+  assert.deepEqual(sent,[{action:'continue',index:1,sessionId:'chat-1'}])
 })
 
-test('right panel opens, changes memory directory, cancels and creates a project', async () => {
-  const values = new Map(), elements = []
-  let panel, index, posted
-  const react = {
-    useState(init) {
-      const key = index++
-      if (!values.has(key)) values.set(key, init)
-      return [values.get(key), next => values.set(key, next)]
-    },
-    useCallback: fn => fn,
-    useEffect(fn) { fn() },
-    createElement(type, props, ...children) {
-      if (typeof type === 'function') return type(props)
-      const el = { type, props, children }
-      elements.push(el)
-      return el
-    }
+test('state errors retain server detail with a non-JSON fallback', async t => {
+  for (const body of [Response.json({error:'清单编号重复'},{status:400}),new Response('offline',{status:503})]) {
+    const ui=await render(t,async url=>url.endsWith('/projects')?Response.json([project]):body)
+    await ui.enter()
+    assert.match(ui.text(),body.status===400?/清单编号重复/:/HTTP 503/)
   }
-  const host = {
-    remoteAccess: { whenAccess(key, fn) { Array.from(fn()) } },
-    slots: { inject(key, fn) { fn() }, register(slot, fn) { if (slot.name === 'main') panel = fn } }
-  }
-  runInNewContext(await readFile(new URL('../client.js', import.meta.url), 'utf8'), {
-    window: { __ModuleLoader__: { load(module) { module.factory(() => react).apply(host) } } },
-    AbortController, setTimeout() {}, clearTimeout() {},
-    async fetch(url, opts) {
-      if (opts.method === 'POST') posted = JSON.parse(opts.body)
-      return Response.json(opts.method === 'POST' ? { id: 'project-1', name: '验证' } :
-        url.includes('setup') ? [{ id: 'default', name: '当前工作区' }] : [])
+})
+
+test('right panel opens, cancels and posts the selected workspace and memory', async t => {
+  let posted
+  const ui = await render(t,async (url,opts) => {
+    if (opts.method==='POST') {
+      posted=JSON.parse(opts.body)
+      return Response.json({id:'project-1',name:'验证'})
     }
+    return Response.json(url.includes('setup')?[{id:'first',name:'当前工作区'}]:url.includes('state')?state:[])
   })
-  function render() { index = 0; elements.length = 0; panel({}) }
-  const button = label => elements.find(el => el.type === 'button' && el.children[0] === label).props
-  const change = (el, value) => el.props.onChange({ target: { value } })
-  render()
-  button('＋ 新建科研任务').onClick()
-  render()
-  assert.ok(button('创建').disabled)
-  button('放弃').onClick()
-  render()
-  assert.equal(elements.some(el => el.type === 'form'), false)
-  button('＋ 新建科研任务').onClick()
-  render()
-  await new Promise(resolve => setImmediate(resolve))
-  render()
-  change(elements.find(el => el.type === 'input' && el.props.required), '验证')
-  change(elements.find(el => el.type === 'textarea'), '实验目标')
-  change(elements.filter(el => el.type === 'textarea')[1], '统一要求')
-  change(elements.filter(el => el.type === 'select')[1], 'satrans')
-  render()
-  assert.equal(elements.filter(el => el.type === 'select').length, 2)
-  assert.equal(button('创建').disabled, false)
-  await elements.find(el => el.type === 'form').props.onSubmit({ preventDefault() {} })
-  assert.equal(posted.source, 'lab')
-  assert.equal(posted.memory, 'satrans')
-  assert.equal(posted.goal, '实验目标')
-  assert.equal(posted.content, '统一要求')
-  assert.equal(values.get(0).id, 'project-1')
+  await ui.click('＋ 新建科研任务')
+  assert.ok(ui.buttons('创建')[0].props.disabled)
+  assert.equal(ui.all('div').find(el=>el.props.inert!==undefined).props.inert,'')
+  await ui.click('放弃')
+  assert.equal(ui.all('form').length,0)
+  await ui.click('＋ 新建科研任务')
+  const change=(el,value)=>act(()=>el.props.onChange({target:{value}}))
+  change(ui.all('input').find(el=>el.props.required),'验证')
+  change(ui.all('textarea')[0],'实验目标')
+  change(ui.all('textarea')[1],'统一要求')
+  assert.equal(ui.all('select').length,2)
+  change(ui.all('select')[1],'satrans')
+  assert.equal(ui.buttons('创建')[0].props.disabled,false)
+  await act(async()=>ui.all('form')[0].props.onSubmit({preventDefault(){}}))
+  assert.deepEqual(posted,{source:'lab',name:'验证',goal:'实验目标',content:'统一要求',memory:'satrans',workspace:'first'})
+  assert.equal(ui.buttons('‹ 返回大任务列表').length,1)
+})
+
+test('project card controls stay on the list and show failed requests',async t=>{
+  const p={...project,id:'lab-2',lab:{total:1},ideas:2}
+  const calls=[]
+  const ui=await render(t,async(url,opts)=>{
+    if(opts.method!=='POST') return Response.json([p])
+    assert.equal(url,'/api/auto-round/control?project=lab-2')
+    calls.push(JSON.parse(opts.body).action)
+    if(calls.length===3)return Response.json({error:'另一个任务执行中'},{status:409})
+    p.paused=!p.paused
+    p.chainActive=true
+    return Response.json({ok:true})
+  })
+  assert.equal(ui.buttons('启动')[0].props.className,'ar-projectToggle start')
+  await ui.click('启动')
+  assert.equal(ui.buttons('暂停')[0].props.className,'ar-projectToggle pause')
+  await ui.click('暂停')
+  assert.equal(ui.buttons('启动')[0].props.title,'恢复自动接续')
+  assert.match(ui.text(),/本轮结束后暂停/)
+  await ui.click('启动')
+  assert.match(ui.text(),/另一个任务执行中/)
+  assert.deepEqual(calls,['resume','pause','resume'])
 })

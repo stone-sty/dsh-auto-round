@@ -8,7 +8,6 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
-    "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
@@ -17,7 +16,6 @@
     "research.js",
     "client.js",
     "cordis.patch.yml",
-    "locale/*.json",
     "icon.svg"
   ],
   "license": "MIT",
@@ -29,14 +27,21 @@
       "platform": "web",
       "immediately": true,
       "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-sidebar",
-        "@deepseek-ai/dsh-client-ui-layout"
+        "@deepseek-ai/dsh-client-ui-workspace"
       ]
     }
   },
-  "meta": {
-    "title": "Auto Round",
-    "description": "深度学习自主科研。每轮新建 DSH 对话，智能体自主选题、训练和复盘，验收后自动接续。"
+  "icon": "./icon.svg",
+  "devDependencies": {
+    "react": "18.3.1",
+    "react-test-renderer": "18.3.1"
   },
-  "icon": "./icon.svg"
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
 }
