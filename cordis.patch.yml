@@ -1,0 +1,18 @@
+# dsh-auto-round — a Host bundle plus its browser UI panel.
+#
+# `install_bundle` selects this file via package.json's dsh.bundle.patch, so it
+# must not be edited by hand. `queuePath` is the only required setting.
+#
+# The UI panel is NOT inserted as a Host row: the package's `dsh.client`
+# declaration makes the browser load `./client` as a client module on its own.
+- insert:
+    - id: auto-round
+      name: '@local/dsh-auto-round'
+      config:
+        queuePath: 'D:\naoji project\auto-round-queue.json'
+        maxRounds: 6
+        idleDelayMs: 0
+        sessionMode: 'new'
+        sessionCwd: 'D:\naoji project'
+        sessionPreset: 'standard'
+        httpApi: true

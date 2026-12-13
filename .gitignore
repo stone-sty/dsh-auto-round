@@ -1,0 +1,12 @@
+node_modules/
+coverage/
+*.log
+*.tmp
+*.tgz
+.env
+.env.*
+!.env.example
+.dsh-research/
+auto-round-queue.json*
+.DS_Store
+Thumbs.db
