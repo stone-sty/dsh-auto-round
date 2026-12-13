@@ -32,7 +32,31 @@ async function render(t, fetch, context = {}) {
     await el.props.onClick()
   })
   const enter = () => act(async () => tree.root.findByProps({className:'ar-project'}).props.onClick())
-  return { all, buttons, click, enter, text: () => JSON.stringify(tree.toJSON()) }
+  // Text of a host element, flattened through its props.children tree.
+  const flat = node => {
+    const out = []
+    const walk = child => {
+      if (child === null || child === undefined || typeof child === 'boolean') return
+      if (typeof child === 'string' || typeof child === 'number') { out.push(String(child)); return }
+      if (Array.isArray(child)) { child.forEach(walk); return }
+      if (child.props) walk(child.props.children)
+    }
+    walk(node.props.children)
+    return out.join(' ')
+  }
+  const openPicker = label => act(async () => {
+    const el = tree.root.findAllByType('button')
+      .find(node => node.props['aria-haspopup']==='listbox' && flat(node).includes(label))
+    assert.ok(el, label)
+    await el.props.onClick()
+  })
+  const pickOption = label => act(async () => {
+    const el = tree.root.findAllByType('button')
+      .find(node => node.props.role==='option' && flat(node).includes(label))
+    assert.ok(el, label)
+    await el.props.onClick()
+  })
+  return { all, buttons, click, enter, openPicker, pickOption, text: () => JSON.stringify(tree.toJSON()) }
 }
 
 test('open, continue and history use the selected session and respect catalog readiness', async t => {
@@ -106,8 +130,9 @@ test('right panel opens, cancels and posts the selected workspace and memory', a
   change(ui.all('input').find(el=>el.props.required),'验证')
   change(ui.all('textarea')[0],'实验目标')
   change(ui.all('textarea')[1],'统一要求')
-  assert.equal(ui.all('select').length,2)
-  change(ui.all('select')[1],'satrans')
+  assert.equal(ui.all('select').length,0)
+  await ui.openPicker('新建独立目录')
+  await ui.pickOption('satrans/')
   assert.equal(ui.buttons('创建')[0].props.disabled,false)
   await act(async()=>ui.all('form')[0].props.onSubmit({preventDefault(){}}))
   assert.deepEqual(posted,{source:'lab',name:'验证',goal:'实验目标',content:'统一要求',memory:'satrans',workspace:'first'})

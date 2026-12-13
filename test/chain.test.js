@@ -341,7 +341,9 @@ test('manual form persists the selected workspace and applies shared instruction
   await mkdir(path)
   workspaces.push({ id: 'second', path, title: '另一个工作区' })
   const choices = await (await first.routes.projects(new Request('http://localhost/api/auto-round/projects?setup=1'))).json()
-  assert.deepEqual(choices[1], { id: 'second', name: '另一个工作区' })
+  // The chooser also carries each Workspace directory, which the form shows
+  // under the name in its menu.
+  assert.deepEqual(choices[1], { id: 'second', name: '另一个工作区', cwd: path })
   const form = { name: '整理', content: '所有结论都要有出处', workspace: 'second', source: 'manual', items: '收集资料\r\n\n整理结果' }
   assert.equal((await projectRequest(first, 'projects', { ...form, workspace: 'unknown' })).status, 400)
   const { id } = await (await projectRequest(first, 'projects', form)).json()
@@ -698,7 +700,7 @@ test('bundle with no queuePath uses a registered workspace, no phantom main or a
   const api=await setup(t,config)
   assert.deepEqual(await (await api.routes.projects()).json(),[])
   const choices=await (await api.routes.projects(new Request('http://localhost/projects?setup=1'))).json()
-  assert.deepEqual(choices,[{id:'local',name:'本机'}])
+  assert.deepEqual(choices,[{id:'local',name:'本机',cwd:dir}])
   const {id}=await (await projectRequest(api,'projects',{...labForm,workspace:'local'})).json()
   assert.ok(id)
   const snapshot=await (await projectRequest(api,'state',null,id)).json()
