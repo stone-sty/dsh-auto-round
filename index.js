@@ -365,7 +365,7 @@ function apply(ctx, config) {
             if (path === 'projects' && !body && request?.url && new URL(request.url, 'http://localhost').searchParams.has('setup')) {
               return Response.json(await Promise.all(workspaceChoices().map(async ({ id, name, cwd }) => {
                 const found = await stat(join(cwd, 'satrans', 'BACKLOG.md')).then(s => s.isFile(), () => false)
-                return found ? { id, name, memory: 'satrans' } : { id, name }
+                return found ? { id, name, cwd, memory: 'satrans' } : { id, name, cwd }
               })))
             }
             const result = await handler(project?.runner, body)

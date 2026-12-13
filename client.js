@@ -23,6 +23,11 @@ window.__ModuleLoader__.load({
     // ── theme tokens (same steps as the Schedule page) ─────────────────────
 
     const css = `
+      /* This panel mirrors the Schedule task manager's own shell
+         (dsh-client-ui-schedule/src/client/TaskManagerPage.module.css): the
+         960px centered column, the heading's 28px top inset, the 0.5px hairline
+         scale, the radius ladder (sm 8 / md 12 / lg 16), and the card, notice,
+         rule-row and tab treatments stated there. */
       .ar-page {
         display: flex; flex-direction: column; width: 100%; height: 100%;
         min-width: 0; min-height: 0; overflow: hidden;
@@ -37,116 +42,306 @@ window.__ModuleLoader__.load({
         max-width: 960px; margin: 0 auto;
         padding: 0 clamp(24px, 4vw, 48px) 48px;
       }
+      /* Page title and creation action: the row owns the 28px top inset and
+         states 24px below itself, so the filter chips sit one gap down. */
       .ar-heading {
         display: flex; flex-wrap: wrap; align-items: center;
         justify-content: space-between; gap: 16px;
-        padding-top: 28px; margin-bottom: 8px;
+        padding-top: 28px; margin-bottom: 24px;
       }
       .ar-heading h1 {
+        flex: 0 1 auto; min-width: 0; max-width: 100%;
         margin: 0; font-size: 20px; line-height: 28px; font-weight: 500;
       }
+      /* A project row is a card: the created-task card's surface (card fill,
+         0.5px l1 hairline, lg radius) instead of a 1px box with a 14px radius. */
       .ar-projectRow {
         position: relative;
-        width: 100%; display: flex; align-items: center; gap: 18px;
-        margin: 12px 0; padding: 18px 20px; box-sizing: border-box;
-        border: 1px solid var(--dsw-alias-border-l3); border-radius: 14px;
-        color: inherit; text-align: left; background: transparent; font: inherit; cursor: pointer;
+        display: flex; align-items: center; gap: 16px; width: 100%;
+        margin: 12px 0; padding: 16px 18px; box-sizing: border-box;
+        border: 0.5px solid var(--dsw-alias-border-l1);
+        border-radius: var(--dsw-radius-lg, 16px);
+        background: var(--dsw-alias-card-fill);
+        color: inherit; text-align: left; font: inherit; cursor: pointer;
+        transition: background-color 0.15s, border-color 0.15s;
       }
-      .ar-projectRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
+      @media (hover: hover) {
+        .ar-projectRow:hover {
+          background: var(--dsw-alias-card-fill-hover);
+          border-color: var(--dsw-alias-border-l2);
+        }
+      }
       .ar-project { flex: 1; min-width: 0; text-align: left; background: transparent; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
-      .ar-project::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
-      .ar-projectToggle {
-        position: relative; flex: none; display: inline-flex; align-items: center; gap: 7px;
-        border: 0; border-radius: 10px; padding: 8px 17px; font: inherit; font-weight: 500;
-        color: white; cursor: pointer; line-height: 20px;
+      .ar-project::after { content: ""; position: absolute; inset: 0; border-radius: var(--dsw-radius-lg, 16px); }
+      .ar-project:focus-visible { outline: none; }
+      .ar-project:focus-visible::after {
+        box-shadow: inset 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
       }
-      .ar-projectToggle.start { background: #d43737; }
-      .ar-projectToggle.pause { background: #2463df; }
-      .ar-projectToggle:hover:not(:disabled) { filter: brightness(.92); }
-      .ar-projectToggle:disabled { opacity: .55; cursor: wait; }
+      /* The row's one filled action takes the primary button's fill/foreground
+         pair; the pause beside it is the outlined one. Both sit on the 32px md
+         geometry with the button radius, not a hand-mixed red and blue. */
+      .ar-projectToggle {
+        position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px;
+        height: 32px; padding: 0 14px; border-radius: var(--dsw-radius-md, 12px);
+        border: 0.5px solid transparent; font: inherit; font-size: 13px; line-height: 20px;
+        font-weight: 500; cursor: pointer;
+        transition: background-color 0.15s, border-color 0.15s;
+      }
+      .ar-projectToggle.start {
+        background: var(--dsw-alias-button-primary-fill);
+        color: var(--dsw-alias-label-primary-foreground);
+        border-color: transparent;
+      }
+      .ar-projectToggle.pause {
+        background: transparent; color: var(--dsw-alias-label-primary);
+        border-color: var(--dsw-alias-border-l2);
+      }
+      @media (hover: hover) {
+        .ar-projectToggle.start:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover); }
+        .ar-projectToggle.pause:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+      }
+      /* A pressed outline control takes the host's active fill; the filled one
+         only deepens, so it never flashes light on press. */
+      .ar-projectToggle.pause:active:not(:disabled) { background: var(--dsw-alias-interactive-bg-active); }
+      .ar-projectToggle.start:active:not(:disabled) { filter: brightness(0.94); }
+      .ar-projectToggle:disabled { opacity: 0.4; cursor: progress; }
       @container (max-width: 520px) {
         .ar-projectRow { flex-wrap: wrap; gap: 12px; }
         .ar-projectRow .ar-project { flex-basis: 100%; }
         .ar-projectLink { margin-left: auto; }
       }
-      .ar-projectInfo { flex: 1; min-width: 0; display: grid; gap: 7px; }
-      .ar-log { padding: 15px 0; border-bottom: 1px solid var(--dsw-alias-border-l3); }
+      .ar-projectInfo { flex: 1; min-width: 0; display: grid; gap: 6px; }
+      .ar-log { padding: 14px 0; border-bottom: 0.5px solid var(--dsw-alias-border-l3); }
       .ar-logTitle { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
       .ar-logTitle strong { flex: 1; min-width: 150px; font-weight: 500; overflow-wrap: anywhere; }
       .ar-log .ar-summary { margin: 5px 0; }
       .ar-log summary { cursor: pointer; color: var(--dsw-alias-label-secondary); font-size: 13px; }
       .ar-log pre { font: inherit; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-      .ar-switch { display: flex; gap: 20px; margin: 16px 0; border-bottom: 1px solid var(--dsw-alias-border-l3); }
-      .ar-switch button { padding: 8px 0; border: 0; border-bottom: 2px solid transparent; color: var(--dsw-alias-label-tertiary); background: transparent; font: inherit; cursor: pointer; }
-      .ar-switch button[aria-pressed=true] { border-color: currentColor; color: var(--dsw-alias-label-primary); font-weight: 500; }
-      .ar-labStats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin: 20px 0; }
-      .ar-labStats > div { display: grid; padding: 14px 16px; gap: 6px; background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-interactive-bg-hover, #f7f8fa)); border-radius: 14px; }
-      .ar-labStats span { color: var(--dsw-alias-label-secondary); font-size: 13px; }
-      .ar-labStats strong { font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums; }
+      /* A disclosure keeps the 13px quiet summary line and gives its body the
+         14/22 reading step instead of inheriting the summary's ink. */
+      .ar-disclosure { margin: 0 0 16px; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 21px; }
+      .ar-disclosure summary { cursor: pointer; color: var(--dsw-alias-label-tertiary); }
+      @media (hover: hover) { .ar-disclosure summary:hover { color: var(--dsw-alias-label-secondary); } }
+      .ar-disclosure > div { margin-top: 6px; font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+      /* The view switcher is the detail pane's tab strip: a 44px bar over a
+         0.5px rule, 36px between tabs, 13/16 labels, and a 2px rounded
+         underline in the selected tab's accent. */
+      .ar-switch {
+        display: flex; flex-wrap: wrap; align-items: stretch; gap: 36px;
+        height: 44px; margin: 0 0 20px;
+        border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+        overflow-x: auto; scrollbar-width: none;
+      }
+      .ar-switch::-webkit-scrollbar { display: none; }
+      .ar-switch button {
+        position: relative; flex: none; height: 100%; padding: 0; border: 0;
+        background: transparent; color: var(--dsw-alias-label-tertiary);
+        font: inherit; font-size: 13px; line-height: 16px; font-weight: 500;
+        white-space: nowrap; cursor: pointer;
+      }
+      .ar-switch button::after {
+        content: ""; position: absolute; right: 0; bottom: -1px; left: 0;
+        height: 2px; border-radius: 2px; background: transparent;
+      }
+      @media (hover: hover) { .ar-switch button:hover { color: var(--dsw-alias-label-secondary); } }
+      .ar-switch button[aria-pressed=true] { color: var(--dsw-alias-state-business-primary); }
+      .ar-switch button[aria-pressed=true]::after { background: var(--dsw-alias-state-business-primary); }
+      .ar-labStats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin: 20px 0 24px; }
+      .ar-labStats > div {
+        display: grid; gap: 4px; padding: 14px 16px;
+        border: 0.5px solid var(--dsw-alias-border-l1);
+        border-radius: var(--dsw-radius-lg, 16px);
+        background: var(--dsw-alias-card-fill);
+      }
+      .ar-labStats span { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
+      .ar-labStats strong { font-size: 24px; line-height: 32px; font-weight: 500; font-variant-numeric: tabular-nums; }
       .ar-labNote { margin: 22px 0; }
-      .ar-labNote h3 { margin: 0 0 6px; font-size: 15px; font-weight: 550; }
-      .ar-labText { white-space: pre-wrap; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; line-height: 1.8; }
-      .ar-labNumbers { display: flex; gap: 12px; font-variant-numeric: tabular-nums; flex-wrap: wrap; margin: 10px 0; }
-      .ar-labNumbers span { background: var(--dsw-alias-interactive-bg-hover); padding: 4px 10px; border-radius: 8px; }
-      .ar-labEditor { display: flex; justify-content: flex-end; flex: 1; min-height: 0; }
-      .ar-labEditor .ar-create { max-width: 100%; flex-basis: 660px; margin: 0 auto; border-right: 1px solid var(--line); }
-      .ar-page .ar-scroll .ar-content > button:first-child { margin-top: 20px; }
-      .ar-projectName { font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
+      .ar-labNote h3 { margin: 0 0 6px; font-size: 14px; line-height: 22px; font-weight: 500; }
+      .ar-labText { white-space: pre-wrap; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; line-height: 22px; }
+      .ar-labNumbers { display: flex; gap: 8px; font-variant-numeric: tabular-nums; flex-wrap: wrap; margin: 10px 0; }
+      .ar-labNumbers span {
+        padding: 2px 8px; border: 0.5px solid var(--dsw-alias-border-l3); border-radius: 8px;
+        background: var(--dsw-alias-bg-layer-1); font-size: 13px; line-height: 20px;
+      }
+      .ar-labEditor { display: flex; flex: 1; min-height: 0; justify-content: center; overflow: auto; }
+      .ar-labEditor .ar-create { flex: 0 0 min(660px, 100%); border-left: 0; }
+      .ar-projectName { font-size: 15px; line-height: 22px; font-weight: 500; overflow-wrap: anywhere; }
       .ar-project .ar-summary { margin: 0; }
-      .ar-project .ar-progressTrack { width: 100%; display: block; }
+      .ar-project .ar-progressTrack { width: 100%; display: block; margin-top: 2px; }
       .ar-project .ar-progressFill { height: 100%; display: block; }
-      .ar-projectLink { color: var(--dsw-alias-state-business-primary); font-size: 13px; }
-      .ar-back { margin-top: 22px; }
-      .ar-back + .ar-heading { padding-top: 14px; }
+      .ar-projectLink { color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 20px; white-space: nowrap; }
+      @media (hover: hover) {
+        .ar-projectRow:hover .ar-projectLink { color: var(--dsw-alias-label-secondary); }
+      }
+      .ar-back { margin: 20px 0 0; }
+      .ar-back + .ar-heading { padding-top: 8px; }
       .ar-split { display: flex; min-height: 0; flex: 1; position: relative; container-type: inline-size; }
       .ar-split > .ar-scroll { min-width: 0; }
       .ar-create, .ar-create * { box-sizing: border-box; }
       .ar-create {
-        --line: var(--dsw-alias-border-l3, #dedede);
+        --line: var(--dsw-alias-border-l3);
+        --gutter: 24px;
         display: flex; flex-direction: column; flex: 0 0 clamp(390px, 47%, 500px);
-        min-width: 0; border-left: 1px solid var(--line); background: var(--dsw-alias-bg-base, white);
+        min-width: 0; border-left: 0.5px solid var(--dsw-alias-border-l4);
+        background: var(--dsw-alias-bg-base);
       }
+      /* The pane's chrome on the detail pane's own 44px bar and 24px gutter,
+         both ruled by the 0.5px hairline instead of a 1px box. */
       .ar-createHead, .ar-createFoot {
-        display: flex; align-items: center; flex: none; gap: 12px; padding: 14px 24px;
+        display: flex; align-items: center; flex: none; gap: 12px;
       }
-      .ar-createHead { border-bottom: 1px solid var(--line); justify-content: space-between; }
-      .ar-createHead h2 { font-size: 15px; font-weight: 500; margin: 0; }
-      .ar-createHead .ar-iconBtn { font-size: 22px; }
-      .ar-createFoot { border-top: 1px solid var(--line); justify-content: flex-end; padding-block: 18px; }
-      .ar-createBody { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; }
-      .ar-field { display: grid; gap: 9px; margin-bottom: 22px; font-size: 15px; }
-      .ar-create input, .ar-create textarea, .ar-create select {
-        background: transparent; color: inherit; font: inherit; min-width: 0;
-        border: 1px solid var(--line); border-radius: 11px; width: 100%; padding: 8px 12px;
+      .ar-createHead {
+        height: 44px; padding: 0 var(--gutter);
+        border-bottom: 0.5px solid var(--line); justify-content: space-between;
       }
-      .ar-create textarea { min-height: 82px; resize: vertical; padding: 13px; line-height: 1.65; }
-      .ar-create input:focus, .ar-create textarea:focus, .ar-create select:focus-visible {
-        outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 1px;
+      .ar-createHead h2 { margin: 0; font: inherit; font-size: 14px; line-height: 22px; font-weight: 500; }
+      .ar-createHead .ar-iconBtn { font-size: 20px; }
+      .ar-createFoot { border-top: 0.5px solid var(--line); justify-content: flex-end; padding: 16px var(--gutter); }
+      /* Fields ride one 20px grid instead of per-field bottom margins. */
+      .ar-createBody {
+        flex: 1; min-height: 0; overflow-y: auto; padding: var(--gutter);
+        display: grid; gap: 20px; align-content: start;
       }
-      .ar-settings { border: 1px solid var(--line); border-radius: 14px; padding: 0 14px; margin-bottom: 20px; }
-      .ar-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 50px; }
-      .ar-setting + .ar-setting { border-top: 1px solid var(--line); }
-      .ar-setting select { width: auto; max-width: 65%; text-align: right; padding: 6px 3px; border: none; }
-      .ar-setting option { background: var(--dsw-alias-bg-base, white); color: var(--dsw-alias-label-primary); }
-      .ar-create .ar-btn, .ar-projectNew { height: 34px; border-radius: 10px; padding-inline: 15px; }
-      .ar-create .ar-btnPrimary, .ar-btn.ar-projectNew {
-        background: var(--dsw-alias-label-primary, #151619); color: var(--dsw-alias-bg-base, white);
+      .ar-field { display: grid; gap: 8px; font-size: 14px; line-height: 22px; min-width: 0; }
+      /* Text controls keep the primitives' Input box: 32px tall, radius-md,
+         the l4 hairline, and the layer-1 fill. */
+      .ar-create input {
+        height: 32px; padding: 0 8px; min-width: 0; width: 100%;
+        border: 0.5px solid var(--dsw-alias-border-l4);
+        border-radius: var(--dsw-radius-md, 12px);
+        background: var(--dsw-alias-bg-layer-1); color: inherit; font: inherit; font-size: 14px;
+      }
+      .ar-create textarea {
+        width: 100%; min-height: 88px; padding: 12px; resize: vertical;
+        border: 0.5px solid var(--line); border-radius: var(--dsw-radius-lg, 16px);
+        background: var(--dsw-alias-bg-base); color: inherit;
+        font: inherit; font-size: 14px; line-height: 24px;
+      }
+      @media (hover: hover) {
+        .ar-create input:hover:not(:disabled),
+        .ar-create textarea:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2); }
+      }
+      /* A text control takes the brand stroke on focus instead of a 2px ring. */
+      .ar-create input:focus, .ar-create textarea:focus {
+        outline: none; border-color: var(--dsw-alias-state-business-primary);
+      }
+      .ar-create select:focus-visible {
+        outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+        outline-offset: 1px;
+      }
+      /* The settings group is the rule-rows box: one 0.5px l3 box at lg radius,
+         12px sides, 48px rows, hairline between rows only. */
+      .ar-settings {
+        border: 0.5px solid var(--line); border-radius: var(--dsw-radius-lg, 16px);
+        padding: 0 12px;
+      }
+      .ar-setting {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 12px; min-height: 48px; font-size: 14px;
+      }
+      .ar-setting + .ar-setting { border-top: 0.5px solid var(--line); }
+      .ar-setting > span { min-width: 0; color: var(--dsw-alias-label-secondary); text-align: right; overflow-wrap: anywhere; }
+      /* The value face is the row's own 32px pill: transparent at rest, filled
+         while hovered or open, right-aligned, never a drawn field. */
+      .ar-setValue {
+        display: inline-flex; align-items: center; gap: 6px;
+        max-width: 65%; min-width: 0; height: 32px; padding: 0 8px;
+        margin-right: -8px; border: 0; border-radius: 18px; background: transparent;
+        color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px;
+        cursor: pointer; transition: background 0.15s;
+      }
+      .ar-setValueLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .ar-setValue svg { flex: none; color: var(--dsw-alias-label-tertiary); }
+      @media (hover: hover) {
+        .ar-setValue:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+      }
+      .ar-setValue[aria-expanded=true] { background: var(--dsw-alias-interactive-bg-hover); }
+      .ar-setValue:disabled { color: var(--dsw-alias-label-tertiary); cursor: default; }
+      /* The choices open on the host's menu material: the translucent menu fill
+         with its 40px backdrop blur, the prominent elevation drawn with the l1
+         stroke, 4px of padding around 8px-radius rows. */
+      .ar-menu {
+        position: fixed; z-index: 40; box-sizing: border-box;
+        --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+        display: flex; flex-direction: column; padding: 4px; overflow: auto;
+        overscroll-behavior: contain;
+        border-radius: var(--dsw-radius-lg, 16px);
+        background: var(--dsw-specific-menu, var(--dsw-alias-bg-base));
+        -webkit-backdrop-filter: var(--dsw-menu-backdrop-filter, none);
+        backdrop-filter: var(--dsw-menu-backdrop-filter, none);
+        box-shadow: var(--dsw-elevation-prominent);
+        --dsh-scrollbar-width: 9px; --dsh-scrollbar-thumb-border: 2px;
+        animation: ar-menu-in 0.12s ease-out;
+      }
+      @keyframes ar-menu-in { from { opacity: 0; transform: translateY(-4px); } }
+      .ar-menuRow {
+        position: relative; flex: none;
+        display: flex; flex-direction: column; align-items: flex-start;
+        gap: 2px; width: 100%; min-height: 34px; padding: 6px 28px 6px 10px;
+        border: 0; border-radius: 8px; background: transparent; color: inherit;
+        font: inherit; font-size: 13px; line-height: 20px; text-align: left; cursor: pointer;
+      }
+      @media (hover: hover) {
+        .ar-menuRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
+      }
+      .ar-menuRow:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
+      .ar-menuRow[aria-selected=true] { background: var(--dsw-alias-interactive-bg-hover); }
+      .ar-menuLabel { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .ar-menuHint {
+        width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px;
+      }
+      .ar-menuCheck {
+        position: absolute; top: 50%; right: 10px; translate: 0 -50%;
+        color: var(--dsw-alias-state-business-primary); font-size: 12px;
       }
       .ar-createFoot .ar-error { flex: 1; overflow-wrap: anywhere; }
       .ar-create .ar-cancel { background: transparent; color: inherit; }
+      /* A narrow split puts this column over the list as a sheet, on the host's
+         own floating-layer recipe: the mask, then the prominent elevation. The
+         mask is the sheet's own pseudo-element reaching left over the list, so
+         it stacks under the sheet without adding a node. */
       @container (max-width: 760px) {
-        .ar-create { position: absolute; inset: 0; z-index: 2; border-left: 0; }
+        .ar-create {
+          position: absolute; inset: 0 0 0 auto; z-index: 2; width: min(440px, 100%);
+          border-left: 0.5px solid var(--line);
+          box-shadow: var(--dsw-elevation-prominent);
+          animation: ar-sheet-in 0.18s ease-out;
+        }
+        .ar-create::before {
+          content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 100vw;
+          z-index: -1; background: var(--dsw-alias-bg-mask-1);
+        }
       }
+      /* Motion only slides the sheet in: it never fades, so the panel is opaque
+         from its first frame. */
+      @keyframes ar-sheet-in { from { transform: translateX(12px); } }
       .ar-headingActions { display: flex; flex: none; align-items: center; gap: 16px; white-space: nowrap; }
-      .ar-pill {
-        display: inline-flex; align-items: center; gap: 6px; height: 28px;
-        padding: 0 12px; border-radius: 14px; border: 0.5px solid var(--dsw-alias-border-l3);
-        background: transparent; color: var(--dsw-alias-label-secondary);
-        font-size: 12px; line-height: 20px; cursor: pointer; transition: background 0.15s;
+      /* The page-level action keeps the 32px header geometry; the capsule's own
+         steps stay for the inline ones. */
+      .ar-headingActions .ar-pill {
+        height: 32px; padding: 0 14px; border-radius: var(--dsw-radius-md, 12px);
+        font-size: 13px; line-height: 20px;
       }
-      @media (hover: hover) { .ar-pill:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+      /* The quiet capsule is the primitives' sm outline button: 28px, radius-sm,
+         12/18 label, and the inset 0.5px stroke. */
+      .ar-pill {
+        display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box;
+        height: 28px; padding: 0 10px; border-radius: var(--dsw-radius-sm, 8px);
+        border: 0.5px solid transparent;
+        box-shadow: inset 0 0 0 0.5px var(--dsh-button-outline-color, var(--dsw-alias-border-l3));
+        background: transparent; color: var(--dsw-alias-label-secondary);
+        font: inherit; font-size: 12px; line-height: 18px; cursor: pointer;
+        transition: background 0.15s, color 0.15s;
+      }
+      @media (hover: hover) {
+        .ar-pill:hover:not(:disabled) {
+          background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary);
+        }
+      }
+      .ar-pill:active:not(:disabled) { background: var(--dsw-alias-interactive-bg-active); }
       .ar-pillDanger { color: var(--dsw-alias-state-error-primary); --dsh-button-outline-color: var(--dsw-alias-state-error-primary); }
-      .ar-pill:disabled { opacity: 0.5; cursor: default; }
+      .ar-pill:disabled { opacity: 0.4; cursor: not-allowed; }
       .ar-summary {
         color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 21px;
         margin-bottom: 14px; overflow-wrap: anywhere;
@@ -160,7 +355,7 @@ window.__ModuleLoader__.load({
       }
       @media (hover: hover) { .ar-tab:hover { background: var(--dsw-alias-interactive-bg-hover); } }
       .ar-tabActive { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
-      .ar-tabCount { margin-left: 4px; font-size: 12px; color: var(--dsw-alias-label-caption); }
+      .ar-tabCount { margin-left: 4px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-caption); font-variant-numeric: tabular-nums; }
       .ar-searchRow { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
       .ar-searchField {
         box-sizing: border-box; display: flex; flex: 1; min-width: 0; align-items: center;
@@ -212,7 +407,12 @@ window.__ModuleLoader__.load({
       .ar-rowDone .ar-rowSummary { color: var(--dsw-alias-label-caption); }
       .ar-rowRunning .ar-rowTitle { color: var(--dsw-alias-state-business-primary); }
       .ar-rowActions { flex: none; display: flex; align-items: center; gap: 8px; align-self: center; }
-      .ar-rowActions .ar-btn { white-space: nowrap; }
+      /* Row controls are the sm step (28px, radius-sm, 12/18) so they never
+         out-weigh the 23px title line they sit beside. */
+      .ar-rowActions .ar-btn, .ar-logTitle .ar-btn {
+        height: 28px; padding: 0 10px; border-radius: var(--dsw-radius-sm, 8px);
+        font-size: 12px; line-height: 18px; white-space: nowrap;
+      }
       @media (max-width: 760px) {
         .ar-row { flex-wrap: wrap; }
         .ar-rowMain { flex-basis: 100%; }
@@ -223,8 +423,9 @@ window.__ModuleLoader__.load({
         background: transparent; color: var(--dsw-alias-label-tertiary);
         cursor: pointer; font-size: 13px; line-height: 1;
       }
-      @media (hover: hover) { .ar-iconBtn:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); } }
-      .ar-iconBtnDanger:hover { color: var(--dsw-alias-state-error-primary); }
+      @media (hover: hover) { .ar-iconBtn:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); } }
+      .ar-iconBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+      .ar-iconBtnDanger:hover:not(:disabled) { color: var(--dsw-alias-state-error-primary); }
       .ar-empty {
         display: flex; align-items: center; flex-direction: column;
         padding: 48px 20px; text-align: center;
@@ -232,14 +433,18 @@ window.__ModuleLoader__.load({
       }
       .ar-empty h2 { margin: 0 0 8px; font-size: 14px; line-height: 1.6; font-weight: 400; }
       .ar-composer { margin-top: 20px; }
-      .ar-composerLabel { margin: 0 0 8px; font-size: 13px; color: var(--dsw-alias-label-secondary); }
+      .ar-composerLabel {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+        margin: 0 0 8px; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary);
+      }
       .ar-instruction {
         box-sizing: border-box; display: block; width: 100%; max-width: 100%;
-        min-height: 112px; max-height: 220px; field-sizing: content;
+        min-height: 112px; max-height: 160px; field-sizing: content;
         margin: 0; padding: 12px; border: 0.5px solid var(--dsw-alias-border-l3);
-        border-radius: 16px; outline: 0; background: var(--dsw-alias-bg-base);
+        border-radius: var(--dsw-radius-lg, 16px); outline: 0; background: var(--dsw-alias-bg-base);
         color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px;
         line-height: 24px; resize: none; transition: border-color 0.15s;
+        --dsh-scrollbar-width: 9px; --dsh-scrollbar-thumb-border: 2px; --dsh-scrollbar-track-margin: 12px;
       }
       @media (hover: hover) { .ar-instruction:hover { border-color: var(--dsw-alias-border-l2); } }
       .ar-instruction:focus { border-color: var(--dsw-alias-state-business-primary); }
@@ -248,28 +453,39 @@ window.__ModuleLoader__.load({
         justify-content: flex-end; gap: 8px; margin-top: 12px;
       }
       .ar-composerHint { flex: 1; min-width: 0; color: var(--dsw-alias-label-tertiary); font-size: 12px; }
+      /* The primitives' button family: the md step keeps radius-md and 14px
+         sides, the primary pair is the fill/foreground token pair, and the
+         outline variant carries its stroke as an inset hairline. */
       .ar-btn {
         display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-        height: 32px; padding: 0 12px; border-radius: 16px; border: none;
-        font-size: 13px; line-height: 20px; font-weight: 500; cursor: pointer;
-        transition: opacity 0.15s, background 0.15s;
+        box-sizing: border-box; height: 32px; padding: 0 14px;
+        border-radius: var(--dsw-radius-md, 12px); border: 0.5px solid transparent;
+        font: inherit; font-size: 13px; line-height: 20px; font-weight: 500; cursor: pointer;
+        transition: background-color 0.15s, color 0.15s, border-color 0.15s;
       }
-      .ar-btnPrimary { background: var(--dsw-alias-state-business-primary); color: #fff; }
-      @media (hover: hover) { .ar-btnPrimary:hover { opacity: 0.9; } }
+      .ar-btnPrimary {
+        background: var(--dsw-alias-button-primary-fill);
+        color: var(--dsw-alias-label-primary-foreground);
+      }
+      @media (hover: hover) { .ar-btnPrimary:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover); } }
       .ar-btnOutline {
         background: transparent; color: var(--dsw-alias-label-primary);
-        border: 0.5px solid var(--dsw-alias-border-l2);
+        box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l3);
       }
-      @media (hover: hover) { .ar-btnOutline:hover { background: var(--dsw-alias-interactive-bg-hover); } }
-      .ar-btn:disabled { opacity: 0.5; cursor: default; }
+      @media (hover: hover) { .ar-btnOutline:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); } }
+      .ar-btnOutline:active:not(:disabled) { background: var(--dsw-alias-interactive-bg-active); }
+      .ar-btnPrimary:active:not(:disabled) { filter: brightness(0.94); }
+      .ar-btn:disabled { opacity: 0.4; cursor: not-allowed; }
       .ar-error { color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 20px; }
       .ar-notice {
         display: flex; align-items: flex-start; flex-wrap: wrap; gap: 9px;
         margin: 0 0 20px; padding: 12px 14px; border-radius: 10px;
-        background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-interactive-bg-hover));
-        overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px;
+        background: var(--dsw-specific-sidebar-fill, var(--dsw-alias-bg-layer-1));
+        overflow-wrap: anywhere; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 20px;
       }
       .ar-notice p { flex: 1; margin: 0; }
+      .ar-noticeInline { margin: 12px 0 0; }
+      .ar-createBody .ar-summary { margin: 0; }
       .ar-progress {
         display: flex; align-items: center; gap: 10px; margin-bottom: 16px;
       }
@@ -288,6 +504,9 @@ window.__ModuleLoader__.load({
         outline-offset: 2px;
       }
       .ar-instruction:focus-visible { outline: none; }
+      @media (prefers-reduced-motion: reduce) {
+        .ar-page *, .ar-page *::before, .ar-page *::after { transition: none; animation: none; }
+      }
     `;
 
     // ── small building blocks ───────────────────────────────────────────────
@@ -307,6 +526,24 @@ window.__ModuleLoader__.load({
       if (task.status === 'done') return { label: '已完成', className: 'ar-rowDone' };
       if (task.status === 'running') return { label: '进行中', className: 'ar-rowRunning' };
       return { label: '待执行', className: '' };
+    }
+
+    /**
+     * States BACKLOG.md's 状态 column uses. The file is written by the agent, so
+     * anything outside this list is the agent's own word: it stays readable in
+     * place rather than being printed as the bare English cell.
+     */
+    const IDEA_STATUS = {
+      pending: '待验证', done: '已验证', eligible: '待确认', running: '进行中',
+      blocked: '已阻塞', accepted: '已采纳', rejected: '已弃用', discarded: '已弃用',
+      discard: '已弃用', dropped: '已弃用',
+    };
+
+    function ideaStatus(idea) {
+      if (idea.pending) return IDEA_STATUS.pending;
+      if (idea.done) return IDEA_STATUS.done;
+      const status = String(idea.status ?? '').trim();
+      return IDEA_STATUS[status.toLowerCase()] ?? (status || '未登记');
     }
 
     /** Row glyph: a small numbered loop, matching the schedule page's quiet 16px glyph. */
@@ -447,10 +684,10 @@ window.__ModuleLoader__.load({
         h('div', { className: 'ar-scroll', inert: editing ? '' : undefined }, h('div', { className: 'ar-content' },
           h('div', { className: 'ar-heading' },
             h('h1', null, '自主科研'),
-            h('button', { className: 'ar-btn ar-btnPrimary ar-projectNew', type: 'button', disabled: editing,
+            h('button', { className: 'ar-btn ar-btnPrimary', type: 'button', disabled: editing,
               onClick: () => setEditing(true) }, '＋ 新建科研任务'),
           ),
-          h('div', { className: 'ar-filters', style: { marginTop: 20 }, role: 'group', 'aria-label': '大任务状态' },
+          h('div', { className: 'ar-filters', role: 'group', 'aria-label': '大任务状态' },
             ['全部', '执行中', '待启动', '已暂停', '需处理', '已完成'].map(label =>
               h('button', { key: label, type: 'button', 'aria-pressed': label === filter,
                 className: 'ar-tab' + (label === filter ? ' ar-tabActive' : ''),
@@ -495,6 +732,117 @@ window.__ModuleLoader__.load({
         editing && h(LabForm, { onClose: () => setEditing(false), onSaved: onEnter }),
         ),
       );
+    }
+
+    /**
+     * One single-select row value: a quiet 32px face that opens the host's own
+     * menu material (translucent fill, 40px backdrop blur, prominent elevation,
+     * 34px rows) instead of the OS select popup, which cannot be sized, styled,
+     * or kept inside the window.
+     *
+     * The menu mounts beside its trigger and is placed with `position: fixed`.
+     * A container-query ancestor makes that box lay out against the ancestor
+     * rather than the viewport, so placement reads the box's own origin at
+     * (0, 0) first and offsets the final coordinates by it. Opening, then,
+     * never depends on which mount point hosts the form.
+     */
+    function Picker({ value, options, onChange, disabled }) {
+      const [open, setOpen] = React.useState(false);
+      const triggerRef = React.useRef(null);
+      const menuRef = React.useRef(null);
+      const current = options.find(option => option.id === value) ?? options[0];
+      React.useLayoutEffect(() => {
+        if (!open) return;
+        const menu = menuRef.current;
+        const trigger = triggerRef.current;
+        if (!menu || !trigger) return;
+        menu.style.top = '0px'; menu.style.left = '0px';
+        menu.style.width = '240px'; menu.style.maxHeight = 'none';
+        const origin = menu.getBoundingClientRect();
+        const anchor = trigger.getBoundingClientRect();
+        const width = Math.min(Math.max(anchor.width, 240), 320, window.innerWidth - 16);
+        menu.style.width = width + 'px';
+        const natural = Math.min(menu.scrollHeight, 340);
+        const below = window.innerHeight - anchor.bottom - 12;
+        const above = anchor.top - 12;
+        // Flip above the trigger only when the row below cannot show a few
+        // choices and the space above is genuinely larger.
+        const upward = below < Math.min(natural, 160) && above > below;
+        const room = Math.max(120, Math.min(340, upward ? above : below));
+        menu.style.maxHeight = room + 'px';
+        const height = Math.min(natural, room);
+        const top = upward ? anchor.top - 6 - height : anchor.bottom + 6;
+        const left = Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8));
+        menu.style.top = (top - origin.top) + 'px';
+        menu.style.left = (left - origin.left) + 'px';
+        const selected = menu.querySelector('[aria-selected="true"]') ?? menu.firstElementChild;
+        selected?.focus({ preventScroll: true });
+        selected?.scrollIntoView({ block: 'nearest' });
+      }, [open]);
+      React.useEffect(() => {
+        if (!open) return;
+        // No document under the render tests' bare module realm: the menu then
+        // simply behaves as a controlled list without outside dismissal.
+        if (typeof document === 'undefined') return;
+        const dismiss = event => {
+          if (menuRef.current?.contains(event.target)) return;
+          if (triggerRef.current?.contains(event.target)) return;
+          setOpen(false);
+        };
+        // A wheel over the list scrolls the menu's own rows; only a scroll
+        // anywhere else moves the anchor out from under the box.
+        const inside = target => Boolean(menuRef.current && target && target.nodeType && menuRef.current.contains(target));
+        const away = event => { if (!inside(event?.target)) setOpen(false); };
+        const key = event => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+          triggerRef.current?.focus();
+        };
+        document.addEventListener('pointerdown', dismiss, true);
+        window.addEventListener('scroll', away, true);
+        window.addEventListener('resize', away);
+        document.addEventListener('keydown', key, true);
+        return () => {
+          document.removeEventListener('pointerdown', dismiss, true);
+          window.removeEventListener('scroll', away, true);
+          window.removeEventListener('resize', away);
+          document.removeEventListener('keydown', key, true);
+        };
+      }, [open]);
+      const move = event => {
+        const rows = [...(menuRef.current?.querySelectorAll('[role="option"]') ?? [])];
+        const at = rows.indexOf(document.activeElement);
+        const step = event.key === 'ArrowDown' ? at + 1 : event.key === 'ArrowUp' ? at - 1
+          : event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : null;
+        if (step === null) return;
+        event.preventDefault();
+        rows[Math.max(0, Math.min(step, rows.length - 1))]?.focus();
+      };
+      return h(React.Fragment, null,
+        h('button', {
+          ref: triggerRef, type: 'button', className: 'ar-setValue', disabled,
+          'aria-haspopup': 'listbox', 'aria-expanded': open,
+          onClick: () => setOpen(!open),
+          onKeyDown: event => {
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+            event.preventDefault();
+            setOpen(true);
+          },
+        },
+          h('span', { className: 'ar-setValueLabel' }, current?.label ?? '—'),
+          h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+            h('path', { d: 'M4 6.5 8 10.5 12 6.5', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }))),
+        open && h('div', { ref: menuRef, className: 'ar-menu', role: 'listbox', tabIndex: -1, onKeyDown: move },
+          options.map(option => h('button', {
+            key: option.id, type: 'button', role: 'option', className: 'ar-menuRow',
+            'aria-selected': option.id === value, title: option.hint,
+            onClick: () => { onChange(option.id); setOpen(false); },
+          },
+            h('span', { className: 'ar-menuLabel' }, option.label),
+            option.hint ? h('span', { className: 'ar-menuHint' }, option.hint) : null,
+            option.id === value ? h('span', { className: 'ar-menuCheck', 'aria-hidden': 'true' }, '✓') : null))));
     }
 
     const basePrompt = '每轮完成一个可复现的深度学习科研阶段。优先续跑未完成的工作，遵守项目实验协议，避免数据泄漏，记录真实指标、负结果、证据和下一步。';
@@ -543,9 +891,8 @@ window.__ModuleLoader__.load({
       }
       const label = project ? (lab ? '科研设置' : '切换到自主科研') : '新建科研任务';
       const fixed = (key, value) => h('div', { className: 'ar-setting' }, key, h('span', null, value));
-      const select = (key, value, set, options) => h('label', { className: 'ar-setting' }, key,
-        h('select', { value, disabled: saving, onChange: e => set(e.target.value) },
-          options.map(([id, text]) => h('option', { key: id, value: id }, text))));
+      const picker = (key, value, set, options) => h('div', { className: 'ar-setting' }, key,
+        h(Picker, { value, options, onChange: set, disabled: saving }));
       return h('form', { className: 'ar-create', 'aria-label': label, onSubmit: save,
         onKeyDown: e => { if (e.key === 'Escape' && !saving && !e.nativeEvent?.isComposing) onClose(); } },
         h('header', { className: 'ar-createHead' }, h('h2', null, label),
@@ -561,14 +908,17 @@ window.__ModuleLoader__.load({
             h('textarea', { required: true, rows: 4, value: content, disabled: saving,
               placeholder: '每个独立对话都使用这一份指令', onChange: e => setContent(e.target.value) })),
           h('div', { className: 'ar-settings' },
-            project ? fixed('关联工作区', state.workspace) : select('关联工作区', workspace, id => {
+            project ? fixed('关联工作区', state.workspace) : picker('关联工作区', workspace, id => {
               setWorkspace(id); setMemory('isolated');
-            }, choices.map(w => [w.id, w.name])),
+            }, choices.map(w => ({ id: w.id, label: w.name, hint: w.cwd }))),
             lab ? fixed('科研记忆', memory === '.' ? '工作区根目录' : memory === 'satrans' ? 'satrans/' : '独立目录') :
-              select('科研记忆', memory, setMemory, [['isolated', '新建独立目录'], ['.', '工作区根目录'],
-                ['satrans', choices.find(w => w.id === workspace)?.memory === 'satrans' ? 'satrans/（已有清单）' : 'satrans/']]),
+              picker('科研记忆', memory, setMemory, [
+                { id: 'isolated', label: '新建独立目录' },
+                { id: '.', label: '工作区根目录' },
+                { id: 'satrans', label: choices.find(w => w.id === workspace)?.memory === 'satrans' ? 'satrans/（已有清单）' : 'satrans/' },
+              ]),
             fixed('执行位置', '每轮独立新对话')),
-          h('div', { className: 'ar-field', style: { marginBottom: 10 } }, '持续科研规则'),
+          h('div', { className: 'ar-field' }, '持续科研规则'),
           h('div', { className: 'ar-settings' },
             fixed('任务选择', '智能体自主选题'), fixed('灵感不足', '提出可验证假设'),
             fixed('灵感耗尽', '先总结，再探索新方向'), fixed('下一轮', '验收通过后自动启动')),
@@ -614,7 +964,7 @@ window.__ModuleLoader__.load({
         !lab.ideas.length && note('灵感队列', lab.ready ? '待总结并探索新方向' : '启动后由智能体初始化'),
         [...lab.ideas].sort((a,b) => Number(b.pending)-Number(a.pending)).map(i =>
           h('div', { className:'ar-log ar-logTitle', key:i.id }, h('strong', null, '#' + i.id + ' · ' + i.title),
-            h('span', { className:'ar-meta' }, i.pending ? '待验证' : i.done ? '已验证' : i.status))));
+            h('span', { className:'ar-meta', title: i.status }, ideaStatus(i)))));
       if (tab === tabs[3]) view = h('div', null, [...experiments].reverse().map(outcome), note('实验日志 · 最近记录', lab.log));
       if (tab === tabs[4]) view = h('div', null, note('科研发现', lab.findings), note('阶段总结', lab.summary));
       if (tab === tabs[5]) view = h('div', null,
@@ -634,7 +984,7 @@ window.__ModuleLoader__.load({
           (error || state.problem) && h('p', { className: 'ar-notice', role:'alert' }, error || state.problem),
           row?.sessionId && h('div', { className:'ar-logTitle' },
             button('打开关联对话', () => open(row.sessionId)), !running && button('原对话继续执行', () => resume(row), busy)),
-          h('div', { className:'ar-switch', style: { flexWrap:'wrap' } }, tabs.map(label =>
+          h('div', { className:'ar-switch' }, tabs.map(label =>
             h('button', { key:label, type:'button', 'aria-pressed': tab === label, onClick: () => setTab(label) }, label))),
           view)));
     }
@@ -831,9 +1181,9 @@ window.__ModuleLoader__.load({
               h('button', { className:'ar-btn ar-btnPrimary', type:'button', disabled: state.chainActive || !state.paused,
                 onClick: () => setConfiguring(true) }, '切换到自主科研')),
             state?.workspace && h('div', { className: 'ar-summary' }, '工作区 · ' + state.workspace),
-            state?.instructions && h('details', { className: 'ar-summary' },
-              h('summary', { style: { cursor: 'pointer' } }, '大任务内容'),
-              h('div', { style: { whiteSpace: 'pre-wrap' } }, state.instructions)),
+            state?.instructions && h('details', { className: 'ar-disclosure' },
+              h('summary', null, '大任务内容'),
+              h('div', null, state.instructions)),
             state?.problem ? h('p', { role: 'alert' }, state.problem) : null,
             // Progress bar for the whole queue.
             state && counts.total > 0
@@ -912,7 +1262,7 @@ window.__ModuleLoader__.load({
                 ),
             // Selected-task detail strip, echoing the Schedule detail's quiet metadata.
             selectedTask
-              ? h('div', { className: 'ar-notice', style: { marginTop: '12px', marginBottom: 0 } },
+              ? h('div', { className: 'ar-notice ar-noticeInline' },
                   h('p', null,
                     h('strong', null, `任务 ${selectedTask.index + 1}：`),
                     selectedTask.prompt,
