@@ -45,13 +45,30 @@ window.__ModuleLoader__.load({
       .ar-heading h1 {
         margin: 0; font-size: 20px; line-height: 28px; font-weight: 500;
       }
-      .ar-project {
+      .ar-projectRow {
+        position: relative;
         width: 100%; display: flex; align-items: center; gap: 18px;
         margin: 12px 0; padding: 18px 20px; box-sizing: border-box;
         border: 1px solid var(--dsw-alias-border-l3); border-radius: 14px;
         color: inherit; text-align: left; background: transparent; font: inherit; cursor: pointer;
       }
-      .ar-project:hover { background: var(--dsw-alias-interactive-bg-hover); }
+      .ar-projectRow:hover { background: var(--dsw-alias-interactive-bg-hover); }
+      .ar-project { flex: 1; min-width: 0; text-align: left; background: transparent; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+      .ar-project::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
+      .ar-projectToggle {
+        position: relative; flex: none; display: inline-flex; align-items: center; gap: 7px;
+        border: 0; border-radius: 10px; padding: 8px 17px; font: inherit; font-weight: 500;
+        color: white; cursor: pointer; line-height: 20px;
+      }
+      .ar-projectToggle.start { background: #d43737; }
+      .ar-projectToggle.pause { background: #2463df; }
+      .ar-projectToggle:hover:not(:disabled) { filter: brightness(.92); }
+      .ar-projectToggle:disabled { opacity: .55; cursor: wait; }
+      @container (max-width: 520px) {
+        .ar-projectRow { flex-wrap: wrap; gap: 12px; }
+        .ar-projectRow .ar-project { flex-basis: 100%; }
+        .ar-projectLink { margin-left: auto; }
+      }
       .ar-projectInfo { flex: 1; min-width: 0; display: grid; gap: 7px; }
       .ar-log { padding: 15px 0; border-bottom: 1px solid var(--dsw-alias-border-l3); }
       .ar-logTitle { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
@@ -387,6 +404,25 @@ window.__ModuleLoader__.load({
         [p.name, p.workspace].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
       const [error, setError] = React.useState('');
       const path = '/api/auto-round/projects';
+      const [busyId, setBusyId] = React.useState(null);
+      const [controlError, setControlError] = React.useState(null);
+      const [revision, setRevision] = React.useState(0);
+      async function toggleProject(p) {
+        if (busyId) return;
+        setBusyId(p.id);
+        setControlError(null);
+        try {
+          const response = await fetch(API_CONTROL + '?project=' + encodeURIComponent(p.id), {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: p.paused ? 'resume' : 'pause' }),
+          });
+          if (!response.ok) throw new Error((await response.json()).error || '操作失败');
+        } catch (err) {
+          setControlError({ id: p.id, message: err.message });
+        } finally {
+          setRevision(revision + 1);
+        }
+      }
       React.useEffect(() => {
         let disposed = false;
         let timer;
@@ -402,9 +438,9 @@ window.__ModuleLoader__.load({
             if (!disposed) timer = setTimeout(refreshProjects, 5000);
           }
         }
-        void refreshProjects();
+        void refreshProjects().then(() => { if (!disposed && revision) setBusyId(null); });
         return () => { disposed = true; clearTimeout(timer); };
-      }, []);
+      }, [revision]);
       return h('div', { className: 'ar-page' },
         h('style', null, css),
         h('div', { className: 'ar-split' },
@@ -431,15 +467,27 @@ window.__ModuleLoader__.load({
             const stats = p.lab ? '已完成 ' + p.lab.total + ' 个阶段 · 待验证 ' + p.ideas + ' 项' : c ? [`已完成 ${c.done}/${c.total}`, c.running && '执行中 ' + c.running,
               c.stopped && '已中止 ' + c.stopped, c.sent && '待核实 ' + c.sent,
               p.ideas != null ? '科研清单待办 ' + p.ideas : '待执行 ' + c.pending].filter(Boolean).join(' · ') : '';
-            return h('button', { key: p.id, type: 'button', className: 'ar-project', onClick: () => onEnter(p) },
+            const action = p.paused ? '启动' : '暂停';
+            const hint = p.paused ? (p.chainActive ? '恢复自动接续' : c?.stopped ? '新对话重试当前阶段' : '启动科研') : '本轮结束后暂停，不中断当前训练';
+            const message = controlError?.id === p.id ? controlError.message : p.problem;
+            return h('div', { key:p.id, className:'ar-projectRow' },
+              h('button', { type: 'button', className: 'ar-project', 'aria-label': p.name + (p.lab ? ' · 科研概览' : ' · 查看子任务'), onClick: () => onEnter(p) },
               h('span', { className: 'ar-projectInfo' },
                 h('span', { className: 'ar-projectName' }, p.name),
                 h('span', { className: 'ar-summary' }, [projectStatus(p), p.workspace, stats].filter(Boolean).join(' · ')),
                 p.lab && h('span', { className:'ar-summary' }, p.lab.latest ? '最近完成 · ' + p.lab.latest : p.lab.goal),
-                p.problem && h('span', { className: 'ar-error' }, p.problem),
+                p.lab && p.chainActive && p.paused && h('span', { className:'ar-summary' }, '本轮结束后暂停'),
+                message && h('span', { className: 'ar-error', role:'alert' }, message),
                 !p.lab && c?.total > 0 && h('span', { className: 'ar-progressTrack' },
                   h('span', { className: 'ar-progressFill', style: { width: pct + '%' } })),
-              ),
+              )),
+              p.lab && h('button', {
+                type:'button', className:'ar-projectToggle ' + (p.paused ? 'start' : 'pause'),
+                title:hint, 'aria-label':action + ' · ' + p.name, disabled:Boolean(busyId),
+                onClick: () => toggleProject(p),
+              }, h('svg', { width:14, height:14, viewBox:'0 0 16 16', fill:'currentColor', 'aria-hidden':true },
+                h('path', { d:p.paused ? 'M3 1.5v13L14 8z' : 'M3 2h4v12H3zM9 2h4v12H9z' })),
+                busyId === p.id ? '处理中…' : action),
               h('span', { className: 'ar-projectLink' }, p.lab ? '科研概览 ›' : '查看子任务 ›'),
             );
           }),

@@ -132,3 +132,67 @@ test('right panel opens, changes memory directory, cancels and creates a project
   assert.equal(posted.content, '统一要求')
   assert.equal(values.get(0).id, 'project-1')
 })
+
+test('research card starts and pauses the selected project without opening its detail', async () => {
+  let panel, index, paused = true, chainActive = false, fail = false
+  const values = new Map(), elements = [], calls = []
+  const react = {
+    useState(init) {
+      const key = index++
+      if (!values.has(key)) values.set(key, init)
+      return [values.get(key), next => values.set(key, next)]
+    },
+    useEffect(fn) { fn() },
+    createElement(type, props, ...children) {
+      if (typeof type === 'function') return type(props)
+      const el = { type, props, children }
+      elements.push(el)
+      return el
+    }
+  }
+  const host = {
+    remoteAccess: { whenAccess(key, fn) { Array.from(fn()) } },
+    slots: { inject(key, fn) { fn() }, register(slot, fn) { if (slot.name === 'main') panel = fn } }
+  }
+  runInNewContext(await readFile(new URL('../client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(module) { module.factory(() => react).apply(host) } } },
+    setTimeout() {}, clearTimeout() {},
+    async fetch(path, opts) {
+      if (opts.method === 'POST') {
+        assert.equal(path,'/api/auto-round/control?project=lab-2')
+        const { action } = JSON.parse(opts.body)
+        calls.push(action)
+        if (fail) return Response.json({error:'另一个任务执行中'},{status:409})
+        paused = action === 'pause'
+        chainActive = true
+        return Response.json({ok:true})
+      }
+      return Response.json([{id:'lab-2',name:'脑机',lab:{total:1},ideas:2,paused,chainActive}])
+    }
+  })
+  async function render() {
+    for (let i=0;i<2;i++) {
+      index=0; elements.length=0; panel({})
+      await new Promise(resolve=>setImmediate(resolve))
+    }
+    assert.equal(values.get(0), null)
+    return elements.find(el=>el.props?.className?.startsWith('ar-projectToggle'))
+  }
+  let button = await render()
+  assert.equal(button.props.className,'ar-projectToggle start')
+  assert.equal(button.children[1],'启动')
+  await button.props.onClick()
+  button=await render()
+  assert.equal(button.props.className,'ar-projectToggle pause')
+  assert.equal(button.children[1],'暂停')
+  await button.props.onClick()
+  button=await render()
+  assert.equal(button.props.title,'恢复自动接续')
+  assert.ok(elements.some(el=>el.children[0]==='本轮结束后暂停'))
+  fail=true
+  await button.props.onClick()
+  button=await render()
+  assert.equal(button.children[1],'启动')
+  assert.ok(elements.some(el=>el.children[0]==='另一个任务执行中'))
+  assert.deepEqual(calls,['resume','pause','resume'])
+})
