@@ -39,9 +39,12 @@
  * @module @local/dsh-auto-round
  */
 
-import { labSettings, researchPrompt, prepareRound, verifyRound, memorySnapshot, liveTraining, defaultInstructions } from './research.js'
-import { activate, addReceipt, createStorage, finishReceipt } from './host.js'
+import { labSettings, roundTitle, researchPrompt, researchTemplates, prepareRound, verifyRound, archiveRound, archivedState, assertQuiet, memorySnapshot, liveTraining, defaultInstructions,
+  normalizePermission, SubmissionError } from './research.js'
+import { activate, addReceipt, checkSessionPreferences, createStorage, finishReceipt } from './host.js'
 import { readFile, writeFile, rename, mkdir, stat, rm } from 'node:fs/promises'
+import { sqlStorage, database } from './sqlite.js'
+import { indexFiles } from './archive.js'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
@@ -54,6 +57,7 @@ const inject = ['agents', 'sessions', 'storageDomain']
 
 /** Message-source kind this plugin stamps on every prompt it queues. */
 const SOURCE_KIND = 'auto-round'
+const MAX_AUTO_CONTINUES = 3
 
 /**
  * Row configuration, when a schema library is reachable. Every field is
@@ -78,6 +82,7 @@ const Config = await (async () => {
       sessionMode: z.string().default('new').volatile(),
       sessionCwd: z.string().default('').volatile(),
       sessionPreset: z.string().default('').volatile(),
+      sessionPermission: z.string().default('').volatile(),
       httpApi: z.boolean().default(true).volatile(),
       mirrorPath: z.string().default('').volatile()
     })
@@ -184,6 +189,7 @@ function resolveOptions(config) {
   const sessionMode = sessionModeRaw === 'same' ? 'same' : 'new'
   const sessionCwd = readConfigValue(raw.sessionCwd)
   const sessionPreset = readConfigValue(raw.sessionPreset)
+  const sessionPermission = readConfigValue(raw.sessionPermission)
   const httpApi = readConfigValue(raw.httpApi) !== false
   const mirrorPath = readConfigValue(raw.mirrorPath)
   return {
@@ -197,6 +203,9 @@ function resolveOptions(config) {
     sessionMode,
     sessionCwd: typeof sessionCwd === 'string' ? sessionCwd.trim() : '',
     sessionPreset: typeof sessionPreset === 'string' ? sessionPreset.trim() : '',
+    // Empty inherits the deployment default; a choice is written on each new
+    // Session of this queue.
+    sessionPermission: typeof sessionPermission === 'string' ? normalizePermission(sessionPermission.trim(), '') : '',
     httpApi,
     mirrorPath: typeof mirrorPath === 'string' && mirrorPath.trim().length > 0
       ? mirrorPath.trim()
@@ -234,7 +243,10 @@ async function writeJsonAtomic(path, value) {
  */
 function apply(ctx, config) {
   const options = resolveOptions(config)
-  const storage = createStorage(ctx, readJsonIfPresent, writeJsonAtomic)
+  const dbFile = join(dirname(options.queuePath), 'research.sqlite')
+  const sql = sqlStorage(dbFile, readJsonIfPresent, writeJsonAtomic, message => ctx.logger.warn(message))
+  const storage = createStorage(ctx, sql.read, sql.write, sql.discard)
+  storage.dbFile = dbFile
   const projects = new Map()
   const catalogPath = options.queuePath + '.projects.json'
   if (options.hasMain) projects.set('main', { id: 'main', runner: createRunner(ctx, config, true, { storage }) })
@@ -259,6 +271,7 @@ function apply(ctx, config) {
     const runner = createRunner(ctx, {
       queuePath: options.queuePath + '.' + id + '.json', sessionMode: 'new',
       sessionCwd: cwd || options.sessionCwd, sessionPreset: options.sessionPreset,
+      sessionPermission: entry.permission ?? options.sessionPermission,
       maxRounds: options.maxRounds, startOnMount: false
     }, false, { backlog, content, storage, target: entry.target, advance: entry.advance, name })
     projects.set(id, { id, name, entry, runner })
@@ -278,9 +291,12 @@ function apply(ctx, config) {
     return Promise.all([...projects.values()].map(async ({ id, name, runner }) => {
       try {
         const { research, counts, chainActive, problem, workspace, paused, lab } = await runner.snapshot()
-        return { id, name: name ?? (research ? '脑机接口科研' : '默认任务'),
+        return { id, name: lab?.name ?? name ?? (research ? '脑机接口科研' : '默认任务'),
           counts, chainActive, problem, workspace, paused, ideas: research?.pending.length,
-          lab: lab && { goal: lab.goal, total: lab.results.length, latest: lab.results.at(-1)?.title, stage: lab.stage } }
+          lab: lab && { goal: lab.goal, total: lab.results.length, latest: lab.results.at(-1)?.title, stage: lab.stage, waiting: lab.waiting,
+            experiments: lab.results.filter(r => r.phase === 'experiment').length,
+            effective: lab.outcomes?.filter(r => r.verdict === 'good').length,
+            recheck: Boolean(lab.recheckId), activeIdeaId: lab.activeIdeaId } }
       } catch (error) {
         return { id, name: name ?? '默认任务', problem: error.message }
       }
@@ -300,6 +316,8 @@ function apply(ctx, config) {
     const advance = body.advance ?? 'auto'
     if (!['new', 'new_once'].includes(target) || !['auto', 'step'].includes(advance)) throw new Error('执行规则无效')
     const entry = { id, name, cwd: workspace.cwd, content, target, advance }
+    const permission = normalizePermission(body.permission, '')
+    if (permission) entry.permission = permission
     validateEntry(entry)
     const queuePath = options.queuePath + '.' + id + '.json'
     let tasks = [], initialState
@@ -308,6 +326,7 @@ function apply(ctx, config) {
       entry.content = ''
       entry.target = 'new'
       entry.advance = 'auto'
+      entry.permission = lab.permission
       initialState = {
         unit: { name: 'auto-round', version: 1 },
         sessions: { queue: { cursor: 0, rounds: 0, legacy: 0, deliveries: {}, lab } }
@@ -365,7 +384,8 @@ function apply(ctx, config) {
             if (path === 'projects' && !body && request?.url && new URL(request.url, 'http://localhost').searchParams.has('setup')) {
               return Response.json(await Promise.all(workspaceChoices().map(async ({ id, name, cwd }) => {
                 const found = await stat(join(cwd, 'satrans', 'BACKLOG.md')).then(s => s.isFile(), () => false)
-                return found ? { id, name, cwd, memory: 'satrans' } : { id, name, cwd }
+                const teamDefault = ctx.get('agentTeams')?.defaultEnabled
+                return { id, name, cwd, teamDefault, ...(found ? { memory:'satrans' } : {}) }
               })))
             }
             const result = await handler(project?.runner, body)
@@ -378,8 +398,18 @@ function apply(ctx, config) {
     }
     route('projects', ['GET', 'POST'], (_, body) => body
       ? exclusive(() => addProject(body)) : summaries())
-    route('research', ['POST'], (runner, body) => exclusive(() => runner.configureLab(body)))
+    route('research', ['POST'], (runner, body) => exclusive(async () => {
+      if (body.name !== undefined) {
+        const name = typeof body.name === 'string' ? body.name.trim() : ''
+        if (!name || name.length > 60) throw new Error('请输入 1 至 60 个字符的大任务名称')
+        if ((await summaries()).some(p => projects.get(p.id)?.runner !== runner && p.name === name))
+          throw new Error('大任务名称已存在')
+        body = { ...body, name }
+      }
+      return runner.configureLab(body)
+    }))
     route('state', ['GET', 'HEAD'], runner => runner.snapshot())
+    route('library', ['GET'], runner => runner.library())
     route('tasks', ['POST'], (runner, body) => runner.add(body))
     route('delete-task', ['POST'], (runner, body) => runner.remove(Number(body.index)))
     route('control', ['POST'], (runner, body) => exclusive(async () => {
@@ -395,6 +425,14 @@ function apply(ctx, config) {
 function createRunner(ctx, config, primary, settings = {}) {
   const { storage } = settings
   const cwd = () => options.sessionCwd || dirname(options.queuePath)
+  async function indexResearchFiles(paths) {
+    try { await indexFiles(storage.dbFile, cwd(), paths) }
+    catch (error) { ctx.logger.warn('科研文件索引更新失败，验收状态不变：' + renderThrown(error)) }
+  }
+  async function writeRound(path, value) {
+    await writeJsonAtomic(path, value)
+    await indexResearchFiles([path])
+  }
   const backlog = settings.backlog || 'satrans/BACKLOG.md'
   /** Current options; refreshed from the live config before each drive. */
   let options = resolveOptions(config)
@@ -413,6 +451,7 @@ function createRunner(ctx, config, primary, settings = {}) {
   // events emitted inside followup(). Never wait for idle inside this queue.
   let serial = Promise.resolve()
   let active
+  let sessionHistory
   let stopped = false
   let problem = ''
   let pendingDrives = 0
@@ -469,7 +508,7 @@ function createRunner(ctx, config, primary, settings = {}) {
       stamp = (await stat(options.queuePath)).mtimeMs
     }
     if (tasks !== undefined && stamp === tasksStamp) return tasks
-    const parsed = await readJsonIfPresent(options.queuePath)
+    const parsed = await storage.read(options.queuePath)
     if (parsed === undefined) throw new Error(`auto-round: queue file not found: ${options.queuePath}`)
     tasks = normalizeTasks(parsed)
     tasksStamp = stamp
@@ -504,17 +543,32 @@ function createRunner(ctx, config, primary, settings = {}) {
   }
 
   /** Persist progress; a failure is fatal for this session rather than silently re-running tasks. */
-  async function persistState() {
-    await storage.write(options.statePath, { unit: { name: 'auto-round', version: 1 }, sessions: progress })
+  async function persistState(sessions = progress) {
+    await storage.write(options.statePath, { unit: { name: 'auto-round', version: 1 }, sessions })
   }
 
   // A process exit can occur after the Session was saved but before progress
   // was committed. Verify the exact message ID without waking its agent.
   async function recoverReceipt(persistence, record) {
     const receipt = record.receipts?.at(-1)
+    if (receipt?.status === 'stopped' && receipt.round && record.lab &&
+        receipt.messageId === record.inFlight && receipt.index === record.cursor &&
+        receipt.reason === record.lab.reason && receipt.reason === '本轮应完成模型实验，请核对科研记录。') {
+      receipt.turnCompleted = true
+      // A retry may have submitted a review after the original experiment
+      // finished in a later turn. Only accept a verified same-stage archive.
+      await recoverExperiment(record, receipt)
+      await writeMirror()
+      return
+    }
     // 2.0.0 saved this specific validation failure only after DSH completion.
     // Recheck the original artifacts without sending a new prompt or resuming.
-    if (receipt?.status === 'stopped' && receipt.reason === '实验缺少真实数值指标。'
+    // The metrics gate text changed across releases (legacy "实验缺少真实数值指标。"
+    // vs the current per-key "实验指标仅支持有限数值或布尔值，请检查：…"); accept both
+    // so a round rejected by either version is rechecked once after a reload.
+    const metricsGateFailure = receipt?.reason === '实验缺少真实数值指标。'
+      || (typeof receipt?.reason === 'string' && receipt.reason.startsWith('实验指标仅支持有限数值或布尔值'))
+    if (receipt?.status === 'stopped' && metricsGateFailure
       && record.lab?.reason === receipt.reason && receipt.round?.runId
       && receipt.index === record.cursor && receipt.messageId === record.inFlight
       && receipt.deliveredAt && receipt.endedAt && record.deliveries[receipt.index] === receipt.sessionId) {
@@ -522,8 +576,10 @@ function createRunner(ctx, config, primary, settings = {}) {
       await writeMirror()
       return
     }
-    if (!receipt || !['running', 'sending'].includes(receipt.status)) return
+    const truncated = receipt?.round && record.lab && receipt.status === 'stopped' && receipt.reason === 'max-tokens'
+    if (!receipt || (!truncated && !['running', 'sending', 'waiting'].includes(receipt.status))) return
     const history = receipt.index < record.cursor
+    if (receipt.round && (history || record.deliveries[receipt.index] !== receipt.sessionId)) return
     if (!history && (record.inFlight !== receipt.messageId || receipt.index !== record.cursor)) return
     const handle = await persistence.open(receipt.sessionId, 'read')
     let events
@@ -532,14 +588,30 @@ function createRunner(ctx, config, primary, settings = {}) {
     } finally {
       await handle.close()
     }
-    const start = events.findIndex(e => e.type === 'user/message' && e.data.id === receipt.messageId)
+    const deliveryId = receipt.correction?.id ?? receipt.messageId
+    const start = events.findIndex(e => e.type === 'user/message' && e.data.id === deliveryId)
     if (start < 0) return
-    const end = events.slice(start + 1).find(e => e.type === 'turn/start' || e.type === 'turn/end')
+    const turns = events.slice(start + 1).filter(e => e.type === 'turn/start' || e.type === 'turn/end')
+    // A continuation still belongs to this delivery. A later turn is usable
+    // only with the original runId and the full research evidence checks.
+    const afterLimit = receipt.round && turns[0]?.data?.reason?.kind === 'max-tokens'
+    const end = receipt.status === 'waiting' || afterLimit || receipt.continuations?.length ? turns.at(-1) : turns[0]
+    if (afterLimit && (end?.type === 'turn/start' || end?.data?.reason?.kind === 'max-tokens')) {
+      receipt.status = 'stopped'
+      receipt.reason = 'max-tokens'
+      record.lab.reason = '输出达到上限。请先检查原对话，未恢复时点击「原对话继续执行」。'
+      await persistState()
+      await writeMirror()
+      return
+    }
     if (end?.type !== 'turn/end' || stopped) return
     const reason = end.data.reason?.kind
     if (!['completed', 'error', 'aborted', 'max-tokens'].includes(reason)) return
     if (receipt.round && record.lab) {
-      if (reason === 'completed') await confirmResearch(record, receipt)
+      if (reason === 'completed') {
+        if (afterLimit && end.time) receipt.endedAt = new Date(end.time).toISOString()
+        await confirmResearch(record, receipt)
+      }
       else {
         receipt.status = 'stopped'
         receipt.reason = reason
@@ -565,6 +637,99 @@ function createRunner(ctx, config, primary, settings = {}) {
     await writeMirror()
   }
 
+  // Some older reviews were rejected for artifacts:[] even after writing
+  // both documents. Subsequent sessions inherited that empty snapshot while
+  // actually doing experiments. Recover only a fully evidenced sequence.
+  async function recoverReview(record) {
+    const last = record.receipts?.at(-1)
+    if (!record.lab || !last || last.index !== record.cursor || last.messageId !== record.inFlight ||
+        record.deliveries[last.index] !== last.sessionId || last.status !== 'stopped') return
+    const attempts = record.receipts.filter(r => r.index === record.cursor)
+    const first = attempts[0]
+    if (first.reason !== '缺少科研产物清单。' || !first.round?.ready || first.round.pending?.length !== 0) return
+    const tokens = new Set(record.lab.results.map(result => result.runId))
+    const repaired = structuredClone(record)
+    const receipts = []
+    const tail = repaired.receipts.slice(-attempts.length)
+    for (const [i, r] of tail.entries()) {
+      if (r.index !== record.cursor || !r.deliveredAt || !r.endedAt || r.status !== 'stopped' ||
+          !r.round?.ready || r.round.pending?.length !== 0 || r.round.started !== first.round.started ||
+          !r.round.runId || tokens.has(r.round.runId)) return
+      tokens.add(r.round.runId)
+      // An interrupted delivery owns a history entry, not a completed stage.
+      // The next successful attempt will occupy this same index.
+      r.index += receipts.length
+      if (i && !r.turnCompleted && ['aborted', 'error', 'max-tokens'].includes(r.reason)) continue
+      if (!r.turnCompleted || (i && r.reason !== '本轮应完成总结与创新，请核对科研记录。')) return
+      receipts.push(r)
+    }
+    const interrupted = tail.at(-1) !== receipts.at(-1)
+    if (interrupted) {
+      // Retain the interrupted turn for manual continuation. A retry must
+      // use the experiment queue observed before the interruption.
+      const pending = await observedPending(sessionHistory, last)
+      const started = Date.parse(last.startedAt)
+      if (!pending.length || !Number.isFinite(started)) return
+      tail.at(-1).round = { ...last.round, started, pending }
+      repaired.deliveries[tail.at(-1).index] = last.sessionId
+    }
+    // Walk backwards so the one-experiment rule can discount only transitions
+    // independently verified in a later session, never arbitrary done rows.
+    const later = new Set()
+    for (let i = receipts.length - 1; i >= 0; i--) {
+      const r = receipts[i]
+      if (i) {
+        const pending = await observedPending(sessionHistory, r)
+        const started = Date.parse(r.startedAt)
+        if (!pending.length || !Number.isFinite(started) || !(started >= Date.parse(receipts[i - 1].endedAt))) return
+        r.round = { ...r.round, started, pending }
+      }
+      const parse = source => parseIdeas(source).map(row => later.has(row.id)
+        ? { ...row, done: false, pending: true } : row)
+      const result = await verifyRound(cwd(), repaired.lab, r.round, parse, undefined, true)
+      if (stopped || (i && (later.has(result.ideaId) || first.round.known.includes(result.ideaId)))) return
+      if (i) later.add(result.ideaId)
+      Object.assign(r, { title: result.title, status: 'done', reason: 'completed', recoveredAt: new Date().toISOString() })
+      repaired.deliveries[r.index] = r.sessionId
+      repaired.lab.results.splice(record.lab.results.length, 0, { ...result, endedAt: r.endedAt, sessionId: r.sessionId })
+    }
+    repaired.cursor += receipts.length
+    repaired.rounds += receipts.length
+    if (!interrupted) {
+      repaired.lab.reason = repaired.lab.results.at(-1).pauseReason
+      delete repaired.inFlight
+    }
+    await persistState({ ...progress, queue: repaired })
+    if (!interrupted) delete record.inFlight
+    Object.assign(record, repaired)
+    problem = ''
+    await writeMirror()
+    return !interrupted
+  }
+
+  async function observedPending(persistence, receipt) {
+    if (!persistence?.open) return []
+    const handle = await persistence.open(receipt.sessionId, 'read')
+    try {
+      const { events } = await handle.read()
+      const start = events.findIndex(e => e.type === 'user/message' && e.data.id === receipt.messageId)
+      if (start < 0) return []
+      let ids = []
+      for (const event of events.slice(start + 1)) {
+        if (event.type === 'turn/end') {
+          if (!receipt.turnCompleted) return event.data.reason?.kind === receipt.reason ? ids : []
+          if (event.data.reason?.kind === 'max-tokens') continue
+          return event.data.reason?.kind === 'completed' ? ids : []
+        }
+        if (ids.length || event.type !== 'tool/result' || event.data.message?.isError) continue
+        const text = event.data.message?.content?.map(part => part.text).join('\n') ?? ''
+        ids = Array.from(text.matchAll(/^\s*(?:\d+:\s*)?\|\s*#?(\d+[a-z]?)\s*\|\s*pending\s*\|/gmi),
+          m => m[1].toLowerCase())
+      }
+      return []
+    } finally { await handle.close() }
+  }
+
   // Inspect only the turn that admitted this exact queue entry. A later
   // manual conversation in the same session must not change its outcome.
   async function reconcileLegacy(storage) {
@@ -572,6 +737,11 @@ function createRunner(ctx, config, primary, settings = {}) {
     const record = progress.queue
     if (!record || active || stopped) return
     await recoverReceipt(storage, record)
+    try { await recoverReview(record) }
+    catch (error) {
+      problem = '历史科研记录复验失败，请检查后重新验收。' + renderThrown(error)
+      ctx.logger.warn(problem)
+    }
     if (!record.legacy) return
     record.outcomes ??= {}
     for (const [key, id] of Object.entries(record.deliveries)) {
@@ -604,6 +774,11 @@ function createRunner(ctx, config, primary, settings = {}) {
     return progress[sessionId]
   }
 
+  /** Permission pinned on the next fresh Session: the project's choice, else the row default. */
+  function permissionFor(record) {
+    return record?.lab?.permission ?? options.sessionPermission
+  }
+
   function deliveryHistory() {
     const receipts = progress.queue?.receipts ?? []
     const known = new Set(receipts.filter(r => !r.continued).map(r => r.sessionId))
@@ -622,6 +797,7 @@ function createRunner(ctx, config, primary, settings = {}) {
   // Reserve before creation. If activation fails, reuse only a confirmed,
   // empty reservation. Never treat a failed lookup as proof of absence.
   async function reserveSession(record, index) {
+    if (record.lab) await checkSessionPreferences(ctx, record.lab)
     if (record.reservation && (record.reservation.index !== index || record.reservation.ideaId !== tasks[index]?.ideaId)) throw new Error('待恢复会话与当前任务不匹配')
     const reserved = record.reservation
     const sessionId = reserved?.sessionId ?? 'session-' + randomUUID()
@@ -632,7 +808,8 @@ function createRunner(ctx, config, primary, settings = {}) {
     if (stopped) return
     const exists = reserved && (ctx.agents?.get?.(sessionId) ||
       await ctx.get('sessionPersistence')?.stat?.(sessionId))
-    const agent = await activate(ctx, sessionId, options, !exists, true)
+    const agent = await activate(ctx, sessionId, { ...options, sessionPermission: permissionFor(record),
+      modelSelection: record.lab?.modelSelection, teamEnabled: record.lab?.teamEnabled }, !exists, true)
     if (agent.inbox?.nextTurn?.length || agent.status === 'running' ||
       agent.session.surface?.nodes?.length || agent.session.events?.some?.(e => e.type === 'user/message')) {
       throw new Error('预留对话已在使用，已停止重复投递。')
@@ -703,7 +880,11 @@ function createRunner(ctx, config, primary, settings = {}) {
       rows = rows.slice(0, lab.base).concat(lab.results.map(result => ({
         title: result.title, prompt: result.summary, phase: result.phase
       })))
-      if (driverRecord.inFlight) rows.push({ title: '科研轮次 ' + (lab.results.length + 1), prompt: lab.prompt })
+      if (driverRecord.inFlight) {
+        const current = driverRecord.receipts?.find(r=>r.messageId===driverRecord.inFlight)
+        rows.push({ title: current?.title || '科研轮次 ' + (lab.results.length + 1),
+          ideaId: current?.round?.targetId, prompt: current?.prompt ?? researchPrompt(lab) })
+      }
     }
     return rows.map((task, index) => ({
       index,
@@ -765,15 +946,32 @@ function createRunner(ctx, config, primary, settings = {}) {
     if (record.lab && history) throw new Error('自主科研已接管，旧任务仅保留历史。')
     if (history && record.inFlight) throw new Error('请先处理当前未完成任务。')
     const ideaId = row.ideaId ?? row.title.match(/^想法\s*#(\d+[a-z]?)/i)?.[1]
-    if (ideaId) {
+    if (!record.lab && ideaId) {
       const ideas = await readIdeas()
       if (!ideas?.some(i => i.id === ideaId && i.pending)) throw new Error('该编号不在科研待办中，请检查 BACKLOG.md。')
     }
     const agent = await activate(ctx, sessionId, options, false)
-    if (stopped || agent?.session?.id !== sessionId || agent.status !== 'idle' || agent.inbox?.nextTurn?.length) {
+    if (stopped || agent?.session?.id !== sessionId || agent.status !== 'idle' || agent.inbox?.hasPending || agent.inbox?.nextTurn?.length) {
       throw new Error('关联对话无法使用或正在执行，请先打开对话检查。')
     }
     if (record.lab) {
+      const receipt = record.receipts?.at(-1)
+      if (receipt?.reason === 'max-tokens' && receipt.round && receipt.messageId === record.inFlight &&
+          receipt.sessionId === sessionId && receipt.index === index) {
+        const control = await readJsonIfPresent(join(cwd(), '.dsh-research', record.lab.id, 'RUN.json'))
+        if (control?.runId !== receipt.round.runId) throw new Error('原轮次已变化，请先检查原对话。')
+        if (stopped || agent.status !== 'idle' || agent.inbox?.hasPending) throw new Error('原对话已在继续执行。')
+        const run = { agent, sessionId, index, receipt, round:receipt.round, messageId:receipt.messageId,
+          admitted:true, completed:true }
+        active = run
+        try {
+          await continueTruncated(run, true)
+        } catch (error) {
+          failTask(run, renderThrown(error))
+          throw error
+        }
+        return
+      }
       await startResearch(record, { agent, sessionId })
       await writeMirror()
       return
@@ -792,6 +990,34 @@ function createRunner(ctx, config, primary, settings = {}) {
   /** Shared POST /control handler body: parks or resumes the runner. */
   async function handleControl(body) {
     const action = typeof body?.action === 'string' ? body.action : ''
+    if (action === 'recheck') {
+      try {
+        await enqueue(async () => {
+          await ensureState()
+          const record = progress.queue
+          const receipt = record?.receipts?.at(-1)
+          if (stopped || !record?.lab || !receipt?.round || !receipt.deliveredAt ||
+              receipt.messageId !== body.messageId || receipt.messageId !== record.inFlight ||
+              receipt.index !== record.cursor || !receipt.turnCompleted ||
+              (active && (!active.waiting || active.agent.status === 'running'))) {
+            throw new Error('当前轮次已变化或对话尚未结束，请刷新后再试。')
+          }
+          const waiting = active
+          const live = await liveTraining(cwd(), record.lab, receipt.round)
+          if (live) await assertQuiet(cwd(), live.pids)
+          if (stopped || active !== waiting || (active && !active.waiting)) throw new Error('原对话已继续执行。')
+          active = undefined
+          paused = true
+          record.userPaused = true
+          const accepted = await confirmResearch(record, receipt) || await recoverReview(record)
+          await writeMirror()
+          if (!accepted) throw new Error(chainProblem())
+        })
+        return { status: 200, value: { ok: true, paused: true } }
+      } catch (err) {
+        return { status: 409, value: { error: renderThrown(err) } }
+      }
+    }
     if (action === 'continue') {
       try {
         await enqueue(() => continueTask(body))
@@ -818,6 +1044,7 @@ function createRunner(ctx, config, primary, settings = {}) {
           await ensureState()
           if (progress.queue.lab) {
             problem = ''
+            await reconcileBeforeResume(progress.queue)
             await driveChain()
             await writeMirror()
             return
@@ -853,16 +1080,24 @@ function createRunner(ctx, config, primary, settings = {}) {
     const driverRecord = progress.queue
     const profile = driverRecord?.lab
     // Keep pause and history available even while the agent rewrites the table.
-    const memory = profile && await memorySnapshot(cwd(), profile, parseIdeas)
+    const memory = profile && await memorySnapshot(cwd(), profile, parseIdeas, storage.dbFile)
       .catch(error => ({ ideas: [], readError: renderThrown(error) }))
     let readError = memory?.readError
     const ideas = memory?.ideas ?? await readIdeas().catch(error => {
       readError = renderThrown(error)
       return []
     })
+    const latest = driverRecord?.receipts?.at(-1)
     const lab = profile && {
-      ...profile, ...memory, effectivePrompt: researchPrompt(profile),
-      live: await liveTraining(cwd(), profile, active?.round),
+      ...profile, ...memory, effectivePrompt: researchPrompt(profile), promptTemplates: researchTemplates(profile),
+      activeIdeaId: driverRecord.inFlight && latest?.messageId === driverRecord.inFlight
+        ? latest.ideaId || latest.round?.targetId || (latest.round?.pending?.length === 1 ? latest.round.pending[0] : null) : null,
+      waiting: Boolean(active?.waiting),
+      correcting: Boolean(active?.receipt.correction),
+      autoContinues: active?.receipt.continuations?.filter(item => !item.manual).length ?? 0,
+      recheckId: latest?.turnCompleted && latest.messageId === driverRecord.inFlight &&
+        (!active || active.waiting) ? latest.messageId : null,
+      live: await liveTraining(cwd(), profile, active?.round ?? (driverRecord.inFlight ? latest?.round : undefined)),
       stage: memory.readError ? '检查科研记录' : !memory.ready ? '初始化' : ideas.some(i => i.pending) ? '自主实验' : '总结与创新',
       lastAttempt: driverRecord.receipts?.at(-1)?.status,
     }
@@ -874,9 +1109,11 @@ function createRunner(ctx, config, primary, settings = {}) {
       cursor: driverRecord?.cursor ?? 0,
       rounds: driverRecord?.rounds ?? 0,
       chainActive: Boolean(active),
-      problem: readError || chainProblem(),
+      problem: readError || (profile && ideas.some(i => i.pending) && chainProblem() === '没有新增可验证灵感，科研已暂停。' ? '' : chainProblem()),
       paused,
       lab, defaultInstructions, defaultMemory: backlog.startsWith('satrans/') && ideas ? 'satrans' : '.',
+      permission: profile?.permission ?? (options.sessionPermission || 'workspace-write'),
+      teamDefault: ctx.get('agentTeams')?.defaultEnabled,
       target: lab ? 'new' : settings.target ?? 'new',
       advance: settings.advance ?? 'auto',
       history: deliveryHistory(),
@@ -960,7 +1197,7 @@ function createRunner(ctx, config, primary, settings = {}) {
       await writeMirror()
       return count
     }
-    const existing = await readJsonIfPresent(options.queuePath)
+    const existing = await storage.read(options.queuePath)
     const list = normalizeTasks(existing ?? { tasks: [] })
     list.push({ title, prompt })
     await storage.write(options.queuePath, { tasks: list })
@@ -981,7 +1218,7 @@ function createRunner(ctx, config, primary, settings = {}) {
    */
   async function removeTask(index) {
     if (!Number.isInteger(index) || index < 0) throw new Error('index must be a non-negative integer')
-    const existing = await readJsonIfPresent(options.queuePath)
+    const existing = await storage.read(options.queuePath)
     if (existing === undefined) throw new Error(`queue file not found: ${options.queuePath}`)
     const list = normalizeTasks(existing)
     if (index >= list.length) throw new Error(`task index ${index} is out of range (queue holds ${list.length} task(s))`)
@@ -1188,30 +1425,35 @@ function createRunner(ctx, config, primary, settings = {}) {
   async function configureLab(body) {
     await ensureState()
     await ensureTasks()
-    if (options.sessionMode !== 'new' || !paused || active || stopped) throw new Error('请先暂停并等待当前轮结束。')
+    if (options.sessionMode !== 'new' || !paused || stopped) throw new Error('请先暂停自动接续。')
     const record = progress.queue
-    if (record.inFlight || record.reservation) throw new Error('请先确认上次执行的结果，再变更科研设置。')
+    if (record.reservation || (!record.lab && (active || record.inFlight))) throw new Error('请先确认上次执行的结果，再变更科研设置。')
     if (!record.lab && tasks.slice(record.cursor).some(t => !t.ideaId)) throw new Error('请先处理未完成的手动子任务。')
     const before = record.lab
-    const profile = labSettings(before?.id ?? randomUUID(), body, before?.base ?? record.cursor)
+    const profile = labSettings(before?.id ?? randomUUID(), body, before?.base ?? record.cursor, before)
     if (before && profile.memory !== before.memory) throw new Error('请保留项目原有的科研记忆目录。')
-    record.lab = { ...profile, results: before?.results ?? [] }
+    if (before && (active || (record.inFlight && await liveTraining(cwd(),before,record.receipts?.at(-1)?.round)))) {
+      const old=researchTemplates(before), next=researchTemplates(profile)
+      if (profile.goal !== before.goal || profile.prompt !== before.prompt ||
+          Object.keys(old).some(key=>old[key] !== next[key])) throw new Error('本轮仍在运行，结束后才能修改提示词。')
+    }
+    record.lab = { ...before, ...profile, name: body.name ?? before?.name, results: before?.results ?? [] }
     try { await persistState() } catch (error) { record.lab = before; throw error }
-    problem = ''
+    if (!record.inFlight) problem = ''
     await writeMirror()
-    return { ok: true }
+    return { ok: true, name: record.lab.name }
   }
 
   async function startResearch(record, existing) {
     const lab = record.lab
     const index = record.cursor
     const retry = record.inFlight && record.receipts?.find(r => r.messageId === record.inFlight)?.round
-    const round = await prepareRound(cwd(), lab, parseIdeas, writeJsonAtomic, retry)
+    const round = await prepareRound(cwd(), lab, parseIdeas, writeRound, retry)
     if (stopped) return
     const target = existing ?? await reserveSession(record, index)
     if (stopped) return
     const { agent, sessionId } = target
-    const title = (settings.name || '自主科研') + ' · 第 ' + (lab.results.length + 1) + ' 轮'
+    const title = roundTitle(round, lab.results.length + 1, Boolean(retry))
     const task = { title, prompt: researchPrompt(lab) }
     if (!existing) nameFreshSession(agent, task)
     const message = buildRoundMessage(task, index, index + 1, true)
@@ -1223,19 +1465,104 @@ function createRunner(ctx, config, primary, settings = {}) {
       admitted: false, completed: false }, message, title)
   }
 
-  async function confirmResearch(record, receipt) {
-    const lab = record.lab
+  async function recoverExperiment(record, latest) {
+    if (!latest.deliveredAt || !latest.round.ready || !latest.round.pending.length) return false
+    const prior = record.receipts.slice(0, -1).reverse().find(r =>
+      r.index === latest.index && r.status === 'stopped' && r.deliveredAt && r.endedAt &&
+      r.round?.started === latest.round.started && r.round?.ready &&
+      (r.turnCompleted || r.reason?.startsWith('训练进行中')) &&
+      JSON.stringify(r.round.pending) === JSON.stringify(latest.round.pending))
+    if (!prior || prior.round.runId === latest.round.runId) return false
+    const original = await archivedState(cwd(), record.lab, prior.round)
+    if (original?.phase !== 'experiment') return false
+    const retry = await archiveRound(cwd(), record.lab, latest.round, writeRound)
+    if (retry?.phase !== 'review') return false
+    const result = await verifyRound(cwd(), record.lab, prior.round, parseIdeas, undefined, true)
+    if (stopped) return false
+    paused = true
+    record.userPaused = true
+    prior.recoveredAt = new Date().toISOString()
+    latest.resolvedBy = prior.messageId
+    return acceptResearch(record, prior, result)
+  }
+
+  // A click on Start should consume a corrected result before deciding to
+  // retry. Never carry a failed review into an already populated queue.
+  async function reconcileBeforeResume(record) {
+    const r = record.receipts?.at(-1)
+    if (!r?.round || !record.inFlight || record.inFlight !== r.messageId ||
+        r.index !== record.cursor || record.deliveries[r.index] !== r.sessionId) return
+    if (r.status === 'stopped') await recoverReview(record)
+    if (!record.inFlight || stopped) return
+    const current = record.receipts.at(-1)
+    if (!current.turnCompleted || !current.deliveredAt || current.status !== 'stopped') return
+    const marker = await archiveRound(cwd(), record.lab, current.round, writeRound)
+    if (!marker) return
+    if (current.round.ready && !current.round.pending.length && marker.phase === 'experiment' &&
+        record.receipts.some(entry => entry.index === current.index && entry.reason === '缺少科研产物清单。')) {
+      throw new Error('实验记录与总结轮冲突，已阻止重复投递。请检查原对话的总结和实验记录后重新验收。')
+    }
     let result
     try {
-      result = await verifyRound(cwd(), lab, receipt.round, parseIdeas)
+      result = await verifyRound(cwd(), record.lab, current.round, parseIdeas, undefined, true)
+    } catch {
+      // The operator requested a retry. prepareRound rechecks the workspace
+      // and training PIDs before any delivery. Never count the invalid result.
+      return
+    }
+    await acceptResearch(record, current, result)
+  }
+
+  async function requestCorrection(run, error) {
+    const { agent, receipt } = run
+    if (paused || stopped || active !== run || receipt.correction || agent.status !== 'idle' ||
+        agent.inbox?.hasPending || agent.inbox?.nextTurn?.length || agent.inbox?.nextStep?.length) return false
+    // Do not interpolate arbitrary metric keys or model-provided text.
+    const reason = error.message.split('：')[0].replace(/。$/, '')
+    const prompt = researchTemplates(progress.queue.lab).correction.replaceAll('{{reason}}',()=>reason)
+    const message = buildRoundMessage({ title:'补正本轮验收记录', prompt }, run.index, run.index + 1, true)
+    receipt.correction = { id:message.id, sentAt:new Date().toISOString(), reason, prompt }
+    receipt.status = 'running'
+    receipt.turnCompleted = false
+    run.continuationId = message.id
+    try {
+      await agent.followup(message)
+      if (!await ctx.sessions.flush(agent.session)) throw new Error('补正消息未确认保存，请检查原对话。')
+      await persistState()
+    } catch (err) { failTask(run, renderThrown(err)) }
+    return true
+  }
+
+  async function confirmResearch(record, receipt, run) {
+    const lab = record.lab
+    const epoch = run?.epoch
+    let result
+    receipt.turnCompleted = true
+    try {
+      const archived = await archiveRound(cwd(), lab, receipt.round, writeRound)
+      result = await verifyRound(cwd(), lab, receipt.round, parseIdeas, undefined, Boolean(archived))
     } catch (err) {
+      if (run && (stopped || active !== run || run.epoch !== epoch)) return false
+      if (run && err instanceof SubmissionError && await requestCorrection(run, err)) return false
+      if (run) active = undefined
       paused = true
       problem = lab.reason = renderThrown(err)
       finishReceipt({ receipt }, 'stopped', problem)
       await persistState()
       return false
     }
-    const endedAt = receipt.endedAt ?? result.endedAt
+    if (run && (stopped || active !== run || run.epoch !== epoch)) return false
+    if (run) active = undefined
+    return acceptResearch(record, receipt, result)
+  }
+
+  async function acceptResearch(record, receipt, result) {
+    const lab = record.lab
+    const previous = { inFlight: record.inFlight, delivery: record.deliveries[record.cursor],
+      reason: lab.reason, problem, receipt: { ...receipt } }
+    problem = ''
+    const endedAt = receipt.recoveredAt ?? receipt.endedAt ?? result.endedAt
+    record.deliveries[record.cursor] = receipt.sessionId
     lab.results.push({ ...result, endedAt, sessionId: receipt.sessionId })
     lab.reason = result.pauseReason
     if (lab.reason) paused = true
@@ -1249,9 +1576,16 @@ function createRunner(ctx, config, primary, settings = {}) {
       lab.results.pop()
       record.cursor--
       record.rounds--
-      record.inFlight = receipt.messageId
+      record.inFlight = previous.inFlight
+      record.deliveries[record.cursor] = previous.delivery
+      lab.reason = previous.reason
+      problem = previous.problem
+      Object.assign(receipt, previous.receipt)
       throw error
     }
+    await indexResearchFiles(result.artifacts)
+    try { await memorySnapshot(cwd(),lab,parseIdeas,storage.dbFile) }
+    catch (error) { ctx.logger.warn('科研文档索引更新失败：' + renderThrown(error)) }
     return true
   }
 
@@ -1293,11 +1627,55 @@ function createRunner(ctx, config, primary, settings = {}) {
     ctx.logger.info(`auto-round: started task ${index + 1} in ${sessionId}`)
   }
 
+  async function continueTruncated(run, manual = false) {
+    const { agent, receipt } = run
+    const record = progress.queue
+    if (stopped || active !== run || record.inFlight !== run.messageId) return
+    if (agent.status !== 'idle' || agent.inbox?.hasPending || agent.inbox?.nextTurn?.length || agent.inbox?.nextStep?.length) {
+      if (manual) throw new Error('原对话已恢复或有待处理消息。')
+      run.completed = false
+      return
+    }
+    const attempts = receipt.continuations ??= []
+    const count = attempts.filter(item => !item.manual).length
+    if (!manual && (paused || count >= MAX_AUTO_CONTINUES)) {
+      failTask(run, 'max-tokens')
+      return
+    }
+    const prompt = researchTemplates(record.lab || {}).continuation
+    const message = buildRoundMessage({ title: '原对话续写', prompt }, run.index, run.index + 1, true)
+    // followup synchronously enqueues the message. Never await between the
+    // idle/inbox checks and the send, and never replace the delivery token.
+    run.continuationId = message.id
+    attempts.push({ id:message.id, manual, prompt, sentAt:new Date().toISOString() })
+    receipt.status = 'running'
+    receipt.turnCompleted = false
+    delete receipt.reason
+    delete receipt.endedAt
+    if (manual) {
+      paused = false
+      record.userPaused = false
+      record.lab.reason = problem = ''
+    }
+    await agent.followup(message)
+    if (!await ctx.sessions.flush(agent.session)) throw new Error('续写消息未确认保存，请检查原对话。')
+    await persistState()
+    await writeMirror()
+  }
+
   function failTask(run, reason) {
     if (!run || run !== active || stopped) return
     active = undefined
     paused = true
     problem = '任务未正常完成（' + reason + '），已停止。'
+    if (run.round) {
+      if (reason === 'max-tokens') {
+        const count = run.receipt.continuations?.filter(item => !item.manual).length ?? 0
+        problem = '输出达到上限，已自动续写 ' + count + ' 次。已暂停，请检查原对话后选择「原对话继续执行」。'
+      }
+      run.receipt.turnCompleted = false
+      progress.queue.lab.reason = problem
+    }
     ctx.logger.warn('auto-round: ' + problem)
     finishReceipt(run, 'stopped', reason)
     void enqueue(async () => { await persistState(); await writeMirror() }, true)
@@ -1305,28 +1683,64 @@ function createRunner(ctx, config, primary, settings = {}) {
 
   function observeTurn(session, event) {
     const run = active
-    if (!run || stopped || session.id !== run.sessionId || run.completed) return
+    if (!run || stopped || session.id !== run.sessionId) return
+    if (run.round && event.type === 'turn/start') {
+      // Background-job notifications start another turn in the same session.
+      // An earlier idle callback must never close this newer turn.
+      run.epoch = (run.epoch ?? 0) + 1
+      run.completed = false
+      run.waiting = false
+      run.receipt.turnCompleted = false
+      run.receipt.status = 'running'
+    }
+    if (run.continuationId && event.type === 'user/message' && event.data.id === run.continuationId) {
+      run.completed = false
+      run.continuationId = undefined
+    }
+    if (run.completed) return
     if (event.type === 'user/message' && event.data.id === run.messageId) run.admitted = true
     if (event.type !== 'turn/end') return
     const reason = event.data.reason.kind
     if (reason === 'blocked' || reason === 'interrupted' || reason === 'forked') return
-    if (!run.admitted || reason !== 'completed') {
+    if (event.data.turn != null && run.lastEndTurn === event.data.turn) return
+    run.lastEndTurn = event.data.turn
+    const truncated = run.round && reason === 'max-tokens'
+    if (!run.admitted || (!truncated && reason !== 'completed')) {
       failTask(run, reason)
       return
     }
     run.completed = true
+    const epoch = run.epoch
     // Idle alone can also mean cancellation or an empty inbox before admission.
     Promise.resolve().then(() => run.agent.whenIdle()).then(() => {
       void enqueue(async () => {
-        if (stopped || active !== run) return
-        active = undefined
+        if (stopped || active !== run || run.epoch !== epoch) return
+        if (truncated) {
+          try { await continueTruncated(run) }
+          catch (error) { failTask(run, renderThrown(error)) }
+          return
+        }
         const record = progress.queue
         if (run.round) {
-          const accepted = await confirmResearch(record, run.receipt)
+          const live = await liveTraining(cwd(), record.lab, run.round)
+          if (stopped || active !== run || run.epoch !== epoch) return
+          if (live) {
+            run.waiting = true
+            run.completed = false
+            run.receipt.status = 'waiting'
+            run.receipt.turnCompleted = true
+            await persistState()
+            await writeMirror()
+            return
+          }
+        }
+        if (run.round) {
+          const accepted = await confirmResearch(record, run.receipt, run)
           if (accepted && !paused) await driveChain()
           await writeMirror()
           return
         }
+        active = undefined
         let ideas
         try {
           if (run.ideaId) ideas = await readIdeas()
@@ -1368,7 +1782,7 @@ function createRunner(ctx, config, primary, settings = {}) {
         await driveChain()
         await writeMirror()
       }, true)
-    }, error => failTask(run, renderThrown(error)))
+    }, error => { if (run.epoch === epoch) failTask(run, renderThrown(error)) })
   }
 
   // ── lifecycle wiring ────────────────────────────────────────────────────────
@@ -1422,7 +1836,7 @@ function createRunner(ctx, config, primary, settings = {}) {
     })
 
     ctx.on('agent/inbox/discarded', ({ agent, message }) => {
-      if (active?.messageId === message.id) failTask(active, '消息被取消')
+      if (active && (active.messageId === message.id || active.continuationId === message.id)) failTask(active, '消息被取消')
       if (options.sessionMode === 'new') return
       const attempt = states.get(agent)?.attempt
       if (attempt !== undefined && attempt.messageId === message.id) attempt.cancelled = true
@@ -1493,6 +1907,7 @@ function createRunner(ctx, config, primary, settings = {}) {
 
     if (options.sessionMode === 'new') {
       ctx.inject(['sessionPersistence'], scope => {
+        sessionHistory = scope.sessionPersistence
         void enqueue(() => reconcileLegacy(scope.sessionPersistence))
       })
     }
@@ -1519,6 +1934,15 @@ function createRunner(ctx, config, primary, settings = {}) {
   const respond = ({ status, value }) => Response.json(value, { status })
   return {
     snapshot: buildSnapshot, mirror: () => enqueue(writeMirror),
+    async library() {
+      await ensureState()
+      const id = progress.queue?.lab?.id
+      if (!id) return {}
+      return database(storage.dbFile, db => ({
+        docs: Object.fromEntries(db.prepare('SELECT name,body FROM documents WHERE lab=?').all(id).map(r => [r.name,r.body])),
+        ideas: db.prepare('SELECT id,title,status,detail,position FROM ideas WHERE lab=? ORDER BY CAST(id AS INTEGER) DESC').all(id)
+      }))
+    },
     configureLab: body => enqueue(() => configureLab(body)),
     busy: () => Boolean(active) || pendingDrives > 0,
     control: body => handleControl(body).then(respond),
@@ -1560,5 +1984,6 @@ export function parseIdeas(source) {
     })
   }
   if (!found) throw new Error('BACKLOG.md 缺少 ID 和状态表头。')
-  return [...rows.values()].sort((a,b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
+  const priority = row => Number(row.status.match(/^pending[（(]优先级\s*(\d+)[）)]/i)?.[1] ?? Number.MAX_SAFE_INTEGER)
+  return [...rows.values()].sort((a,b) => priority(a) - priority(b) || a.id.localeCompare(b.id, 'en', { numeric: true }))
 }

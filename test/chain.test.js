@@ -11,6 +11,7 @@ async function setup(t, config = {}, sessions, existingDir) {
   if (!existingDir) await writeFile(queuePath, JSON.stringify(['first', 'second']))
   if (sessions) await writeFile(queuePath + '.state.json', JSON.stringify({ sessions }))
   const handlers = {}, routes = {}, runs = []
+  const appends = []
   const lifecycles = []
   let lifecycle, connect
   const locations = new Map()
@@ -22,7 +23,8 @@ async function setup(t, config = {}, sessions, existingDir) {
       async resolveAgent(id) {
         const idle = Promise.withResolvers()
         return { agent: {
-          id, status: config.agentStatus?.(id, runs.length) ?? 'idle', session: { id }, whenIdle: () => idle.promise,
+          id, inbox: config.inbox, status: config.agentStatus?.(id, runs.length) ?? 'idle',
+          session: { id, append(type, data) { appends.push({ id, type, data }) } }, whenIdle: () => idle.promise,
           followup(msg) {
             runs.push({ id, msg, cwd: locations.get(id), idle: idle.resolve })
             handlers['session/event']({ id }, { type: 'user/message', data: msg })
@@ -48,7 +50,8 @@ async function setup(t, config = {}, sessions, existingDir) {
   const end = (run, kind = 'completed') => handlers['session/event']({ id: run.id }, { type: 'turn/end', data: { reason: { kind } } })
   const control = async (action = 'resume') => (await routes.control({ json: async () => ({ action }) })).json()
   const state = async () => (await routes.state()).json()
-  return { dir, end, control, state, runs, routes, connect, unload: () => Promise.all(lifecycles.map(fn => fn())) }
+  const start = run => handlers['session/event']({ id: run.id }, {type:'turn/start',data:{}})
+  return { dir, start, end, control, state, runs, appends, routes, connect, unload: () => Promise.all(lifecycles.map(fn => fn())) }
 }
 
 test('only the active completed task plus idle advances once', async t => {
@@ -131,7 +134,7 @@ test('late DSH connection registers the panel and accepts a new task without sta
   const { routes, connect, state, runs } = await setup(t, { delayConnection: true }, { old: { cursor: 2 } })
   assert.deepEqual(Object.keys(routes), [])
   connect()
-  assert.deepEqual(Object.keys(routes).sort(), ['control', 'delete-task', 'projects', 'research', 'state', 'tasks'])
+  assert.deepEqual(Object.keys(routes).sort(), ['control', 'delete-task', 'library', 'projects', 'research', 'state', 'tasks'])
   assert.equal((await state()).counts.sent, 2)
   const request = new Request('http://localhost/api/auto-round/tasks', {
     method: 'POST', body: JSON.stringify({ prompt: '检查新增任务' })
@@ -476,7 +479,8 @@ test('autonomous DSH sessions initialize, experiment, review and repeat using on
   const dir = join(api.dir, '.dsh-research', id)
   const finish = async (phase, extra = {}, pause = false) => {
     const run = api.runs.at(-1)
-    const { runId } = JSON.parse(await readFile(join(dir, 'RUN.json')))
+    const { runId, phase: expected } = JSON.parse(await readFile(join(dir, 'RUN.json')))
+    assert.equal(expected, phase)
     const count = api.runs.length
     await writeFile(join(dir, 'RESEARCH_STATE.json'), JSON.stringify({
       runId, status: 'completed', phase, title: phase, summary: '完成阶段', trainingPids: [],
@@ -512,7 +516,8 @@ test('autonomous DSH sessions initialize, experiment, review and repeat using on
   await file('RESEARCH_SUMMARY.md','汇总和文献')
   await file('FINDINGS.md','复盘')
   await file('BACKLOG.md',header + '| 92 | done | 初始 |\n| 108 | pending | 新方向 |')
-  await finish('review')
+  await finish('review', { artifacts: [] })
+  assert.deepEqual((await state()).lab.results.at(-1).artifacts, ['RESEARCH_SUMMARY.md', 'FINDINGS.md'])
   await experiment('108')
   await file('RESEARCH_SUMMARY.md','汇总二')
   await file('FINDINGS.md','没有可行方向')
@@ -559,6 +564,50 @@ test('convert an existing queue in place and reject stale completions', async t 
   assert.equal(api.runs.length,3)
 })
 
+
+test('research project stores and preserves the chosen permission across edits', async t => {
+  const api = await setup(t)
+  const { id } = await (await projectRequest(api, 'projects', { ...labForm, permission: 'danger-full-access' })).json()
+  const state = async () => (await projectRequest(api, 'state', null, id)).json()
+  assert.equal((await state()).permission, 'danger-full-access')
+  // Editing without the field keeps the stored choice.
+  assert.equal((await projectRequest(api, 'research', { ...labForm, content: '修改要求' }, id)).status, 200)
+  const kept = await state()
+  assert.equal(kept.permission, 'danger-full-access')
+  assert.equal(kept.lab.prompt, '修改要求')
+  // An explicit switch is accepted while paused.
+  const switched = { ...labForm, content: '修改要求', permission: 'read-only' }
+  assert.equal((await projectRequest(api, 'research', switched, id)).status, 200)
+  assert.equal((await state()).permission, 'read-only')
+  assert.equal(api.appends.length, 0)
+})
+
+test('task model, effort and teams survive edits, false and reset are distinct', async t => {
+  const api = await setup(t)
+  const modelSelection = {provider:'local',model:'A',reasoningEffort:'high'}
+  const {id} = await (await projectRequest(api,'projects',{...labForm,modelSelection,teamEnabled:true})).json()
+  const settings = async () => (await (await projectRequest(api,'state',null,id)).json()).lab
+  const edit = patch => projectRequest(api,'research',{...labForm,...patch},id)
+  assert.equal((await settings()).teamEnabled,true)
+  assert.equal((await edit({teamEnabled:false})).status,200)
+  assert.deepEqual((await settings()).modelSelection,modelSelection)
+  assert.equal((await settings()).teamEnabled,false)
+  assert.equal((await edit({teamEnabled:'false'})).status,400)
+  assert.equal((await edit({modelSelection:{model:'B'}})).status,400)
+  assert.equal((await edit({modelSelection:null,teamEnabled:null})).status,200)
+  assert.equal((await settings()).modelSelection,undefined)
+  assert.equal((await settings()).teamEnabled,undefined)
+  assert.equal(api.runs.length,0)
+})
+
+test('reject an unknown permission choice without creating the project', async t => {
+  const api = await setup(t)
+  const response = await projectRequest(api, 'projects', { ...labForm, permission: 'root' })
+  assert.equal(response.status, 400)
+  assert.match((await response.json()).error, /权限无效/)
+  const listed = await (await api.routes.projects(new Request('http://localhost/api/auto-round/projects'))).json()
+  assert.deepEqual(listed.map(entry => entry.id), ['main'])
+})
 
 test('isolated project ignores shared backlog, retries a failed stage, then respects pause', async t => {
   const api = await setup(t)
@@ -646,6 +695,45 @@ test('reload rechecks the old mixed metrics failure once without starting anothe
   }
 })
 
+test('reload rechecks a round rejected by the current per-key metrics gate', async t => {
+  // Regression for the 2.1-era gate text: a string metric value ("7/9") parks
+  // the chain with this reason; after the state file is corrected, one reload
+  // must recheck the original artifacts and accept the round without a new
+  // session. The reason must match lab.reason exactly, as the runner writes it.
+  const reason = '实验指标仅支持有限数值或布尔值，请检查：ea_topo_improved_subjects'
+  const receipt = {
+    status:'stopped', reason, index:0, messageId:'attempt', sessionId:'original',
+    deliveredAt:'2026-12-13T03:00:00.000Z', endedAt:'2026-12-13T03:10:00.000Z',
+    round:{ runId:'original-run', started:1, pending:['9'], ready:true, known:['9'] }
+  }
+  const first = await setup(t, {}, {queue:{
+    cursor:0, rounds:0, deliveries:{0:'original'}, inFlight:'attempt', receipts:[receipt],
+    lab:{id:'example', memory:'.', reason, base:0, results:[], goal:'test', prompt:'test'}
+  }})
+  await first.unload()
+  const control = join(first.dir,'.dsh-research','example')
+  await mkdir(control,{recursive:true})
+  await writeFile(join(first.dir,'BACKLOG.md'),header + '| 9 | done | A |')
+  await writeFile(join(first.dir,'EXPERIMENT_LOG.md'),'experiment')
+  await writeFile(join(first.dir,'EXPERIMENT_PROTOCOL.md'),'protocol')
+  await writeFile(join(first.dir,'result.json'),'{"score":0.5}')
+  const metrics = {score:0.5, improved:7, passed:true}
+  await writeFile(join(control,'RESEARCH_STATE.json'),JSON.stringify({
+    runId:'original-run',status:'completed',phase:'experiment',ideaId:'9',title:'A',
+    summary:'passed',metrics,trainingPids:[],artifacts:['result.json']
+  }))
+  const api = await setup(t,{storage:{}},undefined,first.dir)
+  const state = await api.state()
+  assert.equal(state.problem,'')
+  assert.equal(state.paused,true)
+  assert.equal(state.cursor,1)
+  assert.equal(state.lab.results.length,1)
+  assert.deepEqual(state.lab.results[0].metrics,metrics)
+  assert.equal(state.history[0].status,'done')
+  assert.equal(api.runs.length,0)
+  await api.unload()
+})
+
 test('empty project selects main; missing or malformed POST data has a useful error', async t => {
   const api = await setup(t)
   const state = await projectRequest(api,'state',null,'')
@@ -721,4 +809,420 @@ test('catalog write failure rolls back new project files and leaves main intact'
   const {readdir}=await import('node:fs/promises')
   assert.deepEqual((await readdir(api.dir)).filter(name=>name.endsWith('.tmp') || /^tasks\.json\.[a-f0-9-]{36}\./.test(name)),[])
   assert.equal((await api.state()).counts.total,2)
+})
+
+async function backgroundLab(t,config={}) {
+  const api = await setup(t,config)
+  const {id} = await (await projectRequest(api,'projects',labForm)).json()
+  const state = async () => (await projectRequest(api,'state',null,id)).json()
+  const control = (action,messageId) => projectRequest(api,'control',{action,messageId},id)
+  const save = (name,data) => writeFile(join(api.dir,name),data)
+  await save('BACKLOG.md',header+'| 1 | pending | A |')
+  await save('EXPERIMENT_PROTOCOL.md','protocol')
+  await save('EXPERIMENT_LOG.md','log')
+  await control('resume')
+  const dir = join(api.dir,'.dsh-research',id)
+  const {runId} = JSON.parse(await readFile(join(dir,'RUN.json')))
+  const marker = patch => writeFile(join(dir,'RESEARCH_STATE.json'),JSON.stringify({
+    runId, phase:'experiment', ideaId:'1', status:'completed', title:'experiment', summary:'result',
+    trainingPids:[], metrics:{accuracy:0.7}, artifacts:['result.json'], ...patch
+  }))
+  async function complete() {
+    await save('BACKLOG.md',header+'| 1 | done | A |')
+    await save('EXPERIMENT_LOG.md','experiment 1')
+    await save('result.json','{"accuracy":0.7}')
+    await marker({})
+  }
+  const edit = () => projectRequest(api,'research',{...labForm,content:'下一轮要求'},id)
+  return {api,state,control,dir,runId,marker,complete,edit}
+}
+
+for (const pause of [true,false]) {
+  test('idle while training retains the same session until its next completed turn, paused='+pause,async t=>{
+    const {api,state,control,dir,runId,marker,complete,edit}=await backgroundLab(t)
+    const run=api.runs[0]
+    await marker({status:'running',trainingPids:[process.pid]})
+    api.end(run); run.idle()
+    await t.waitFor(async()=>assert.equal((await state()).lab.waiting,true))
+    const pending=await state()
+    assert.equal(pending.chainActive,true)
+    assert.equal(pending.history[0].status,'waiting')
+    assert.equal(pending.cursor,0)
+    assert.equal(pending.problem,'')
+    assert.equal(api.runs.length,1)
+    assert.equal((await control('recheck',run.msg.id)).status,409)
+    assert.equal((await state()).lab.waiting,true)
+    await control('pause')
+    assert.equal((await edit()).status,400)
+    assert.equal((await state()).lab.prompt,labForm.content)
+    assert.doesNotMatch(run.msg.content[0].text,/下一轮要求/)
+    if(!pause) await control('resume')
+    api.start(run)
+    assert.equal((await state()).lab.waiting,false)
+    await complete()
+    api.end(run); api.end(run)
+    await t.waitFor(async()=>assert.equal((await state()).cursor,1),{timeout:15000})
+    const s=await state()
+    assert.equal(s.lab.results.length,1)
+    assert.equal(s.lab.results[0].sessionId,run.id)
+    assert.equal(s.paused,pause)
+    assert.equal(api.runs.length,pause?1:2)
+    if(!pause) assert.equal(api.runs[1].msg.content[0].text,run.msg.content[0].text)
+    else {
+      assert.equal((await edit()).status,200)
+      assert.equal((await state()).lab.prompt,'下一轮要求')
+    }
+    for(const name of ['RUN','STATE']) {
+      assert.equal(JSON.parse(await readFile(join(dir,name+'-'+runId+'.json'))).runId,runId)
+    }
+  })
+}
+
+test('recheck accepts corrected evidence exactly once, without delivering a prompt',async t=>{
+  const {api,state,control,marker,complete,edit}=await backgroundLab(t)
+  const run=api.runs[0]
+  await marker({phase:'review'})
+  await control('pause')
+  api.end(run); run.idle()
+  await t.waitFor(async()=>assert.match((await state()).problem,/模型实验/))
+  assert.equal((await edit()).status,200)
+  const blocked=await state()
+  assert.match(blocked.problem,/模型实验/)
+  assert.equal(blocked.lab.recheckId,run.msg.id)
+  assert.equal((await control('recheck','different')).status,409)
+  await complete()
+  assert.equal((await control('recheck',run.msg.id)).status,200)
+  assert.equal((await control('recheck',run.msg.id)).status,409)
+  const s=await state()
+  assert.equal(s.lab.results.length,1)
+  const library=await (await projectRequest(api,'library',null,s.lab.id)).json()
+  assert.equal(library.docs['EXPERIMENT_LOG.md'],'experiment 1')
+  assert.equal(library.ideas[0].status,'done')
+  assert.deepEqual(await (await projectRequest(api,'library',null,'main')).json(),{})
+  assert.equal(s.problem,'')
+  assert.equal(s.paused,true)
+  assert.equal(api.runs.length,1)
+})
+
+test('scheduler corrects the same run once and advances automatically across two more boundaries',async t=>{
+  const {api,state,dir,runId,marker,complete}=await backgroundLab(t)
+  const first = api.runs[0]
+  await complete()
+  await marker({phase:'review'})
+  api.end(first); api.end(first); first.idle()
+  await t.waitFor(()=>assert.equal(api.runs.length,2),{timeout:10000})
+  const fix = api.runs[1]
+  assert.equal(fix.id,first.id)
+  assert.match(fix.msg.content[0].text,/模型实验/)
+  assert.equal((await state()).lab.correcting,true)
+  assert.equal((await state()).problem,'')
+  const request = async () => JSON.parse(await readFile(join(dir,'RUN.json')))
+  assert.equal((await request()).runId,runId)
+  api.start(fix)
+  await marker({})
+  api.end(fix); fix.idle()
+  await t.waitFor(()=>assert.equal(api.runs.length,3),{timeout:10000})
+  const review = api.runs[2]
+  assert.notEqual(review.id,first.id)
+  assert.equal((await request()).phase,'review')
+  await writeFile(join(api.dir,'RESEARCH_SUMMARY.md'),'summary')
+  await writeFile(join(api.dir,'FINDINGS.md'),'new')
+  await writeFile(join(api.dir,'BACKLOG.md'),header+'| 1 | done | A |\n| 2 | pending | B |')
+  await marker({runId:(await request()).runId,phase:'review',artifacts:[]})
+  api.end(review); review.idle()
+  await t.waitFor(()=>assert.equal(api.runs.length,4),{timeout:10000})
+  assert.deepEqual((await request()).pending,['2'])
+  assert.equal((await request()).retry,false)
+  assert.equal((await state()).cursor,2)
+  assert.equal((await state()).paused,false)
+  assert.equal((await state()).problem,'')
+})
+
+test('failed correction parks once, then Start verifies the corrected result before dispatch',async t=>{
+  const {api,state,dir,marker,complete,control}=await backgroundLab(t)
+  await complete()
+  await marker({metrics:{score:'0.7'}})
+  api.end(api.runs[0]); api.runs[0].idle()
+  await t.waitFor(()=>assert.equal(api.runs.length,2),{timeout:10000})
+  const fix=api.runs[1]
+  api.start(fix); api.end(fix); fix.idle()
+  await t.waitFor(async()=>assert.equal((await state()).paused,true),{timeout:10000})
+  assert.match((await state()).problem,/指标/)
+  assert.equal((await state()).cursor,0)
+  assert.equal(api.runs.length,2)
+  await marker({})
+  assert.equal((await control('resume')).status,200)
+  const s=await state()
+  assert.equal(s.cursor,1)
+  assert.equal(s.problem,'')
+  assert.equal(s.paused,false)
+  assert.equal(api.runs.length,3)
+  assert.notEqual(api.runs[2].id,fix.id)
+  assert.equal(JSON.parse(await readFile(join(dir,'RUN.json'))).phase,'review')
+})
+
+test('a late experiment archive resolves a review retry once without accepting it as an experiment',async t=>{
+  const first = await setup(t)
+  await first.unload()
+  const started = Date.now()-1000
+  const reason='本轮应完成模型实验，请核对科研记录。'
+  const attempt = (id,reason) => ({
+    messageId:id, sessionId:'session-'+id, index:0, status:'stopped', reason,
+    deliveredAt:new Date(started).toISOString(),endedAt:new Date().toISOString(),
+    round:{runId:id,started,pending:['36'],ready:true,known:['36']}
+  })
+  const queue={cursor:0,rounds:0,userPaused:true,inFlight:'retry',deliveries:{0:'session-retry'},
+    lab:{id:'lab',prompt:'prompt',memory:'.',goal:'goal',results:[],base:0,reason},
+    receipts:[attempt('initial','训练进行中：后台任务'),attempt('retry',reason)]}
+  const control=join(first.dir,'.dsh-research','lab')
+  await mkdir(control,{recursive:true})
+  await writeFile(join(first.dir,'tasks.json.state.json'),JSON.stringify({sessions:{queue}}))
+  await writeFile(join(first.dir,'BACKLOG.md'),header+'| 36 | done | A |\n| 38 | pending | B |')
+  await writeFile(join(first.dir,'EXPERIMENT_LOG.md'),'log')
+  await writeFile(join(first.dir,'EXPERIMENT_PROTOCOL.md'),'protocol')
+  await writeFile(join(first.dir,'result.json'),'{"score":1}')
+  const review={runId:'retry',status:'completed',phase:'review'}
+  const experiment={runId:'initial',phase:'experiment',status:'completed',ideaId:'36',
+    title:'A',summary:'discard',metrics:{score:1},artifacts:['result.json'],trainingPids:[]}
+  await writeFile(join(control,'RESEARCH_STATE.json'),JSON.stringify(review))
+  for(const token of ['unrelated','initial','initial']) {
+    await writeFile(join(control,'STATE-initial.json'),JSON.stringify({...experiment,runId:token}))
+    const api=await setup(t,{storage:{}},null,first.dir)
+    const s=await api.state()
+    assert.equal(s.paused,true)
+    assert.equal(api.runs.length,0)
+    if(token==='unrelated') {
+      assert.equal(s.cursor,0)
+      assert.equal(s.problem,reason)
+    } else {
+      assert.equal(s.cursor,1)
+      assert.equal(s.problem,'')
+      assert.equal(s.lab.results.length,1)
+      assert.equal(s.lab.results[0].sessionId,'session-initial')
+      assert.equal(s.tasks[0].sessionId,'session-initial')
+      assert.equal(s.history[0].resolvedBy,'initial')
+      assert.equal(s.history[1].status,'done')
+      assert.deepEqual(JSON.parse(await readFile(join(control,'STATE-retry.json'))),review)
+    }
+    await api.unload()
+  }
+})
+
+test('max-tokens resumes inside the same research run and verifies just once',async t=>{
+  const {api,state,control,complete,runId,dir}=await backgroundLab(t)
+  const run=api.runs[0]
+  api.end(run,'max-tokens'); api.end(run,'max-tokens')
+  assert.equal(api.runs.length,1)
+  run.idle()
+  await t.waitFor(()=>assert.equal(api.runs.length,2))
+  const next=api.runs[1]
+  assert.equal(next.id,run.id)
+  assert.match(next.msg.content[0].text,/^继续/)
+  assert.equal(JSON.parse(await readFile(join(dir,'RUN.json'))).runId,runId)
+  const mid=await state()
+  assert.equal(mid.lab.autoContinues,1)
+  assert.equal(mid.history.length,1)
+  assert.equal(mid.history[0].messageId,run.msg.id)
+  assert.equal(mid.cursor,0)
+  await control('pause')
+  await complete()
+  api.end(next)
+  await t.waitFor(async()=>assert.equal((await state()).cursor,1),{timeout:10000})
+  assert.equal(api.runs.length,2)
+  assert.equal((await state()).lab.results[0].runId,runId)
+})
+
+test('a new turn before idle supersedes the pending token continuation',async t=>{
+  const {api,state,control,complete}=await backgroundLab(t)
+  const run=api.runs[0]
+  api.end(run,'max-tokens')
+  api.start(run)
+  run.idle()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(api.runs.length,1)
+  assert.equal((await state()).chainActive,true)
+  await control('pause')
+  await complete()
+  api.end(run)
+  await t.waitFor(async()=>assert.equal((await state()).cursor,1),{timeout:10000})
+  assert.equal(api.runs.length,1)
+})
+
+test('queued background notifications take priority over token continuation',async t=>{
+  const inbox={hasPending:false}
+  const {api,state}=await backgroundLab(t,{inbox})
+  const run=api.runs[0]
+  api.end(run,'max-tokens')
+  inbox.hasPending=true
+  run.idle()
+  await new Promise(resolve=>setImmediate(resolve))
+  const s=await state()
+  assert.equal(s.chainActive,true)
+  assert.equal(s.lab.autoContinues,0)
+  assert.equal(api.runs.length,1)
+})
+
+test('three auto continuations cap spend; manual continuation keeps the original token',async t=>{
+  const {api,state,runId,dir}=await backgroundLab(t)
+  const run=api.runs[0]
+  for(let i=0;i<4;i++) {
+    api.end(api.runs[i],'max-tokens')
+    api.runs[i].idle()
+    if(i<3) await t.waitFor(()=>assert.equal(api.runs.length,i+2))
+  }
+  await t.waitFor(async()=>assert.match((await state()).problem,/已自动续写 3 次/))
+  assert.equal(api.runs.length,4)
+  assert.equal((await state()).paused,true)
+  const id=(await state()).lab.id
+  const res=await projectRequest(api,'control',{action:'continue',index:0,sessionId:run.id},id)
+  assert.equal(res.status,200)
+  assert.equal(api.runs.length,5)
+  assert.ok(api.runs.every(r=>r.id===run.id))
+  assert.equal(JSON.parse(await readFile(join(dir,'RUN.json'))).runId,runId)
+  assert.equal((await state()).history[0].continuations.at(-1).manual,true)
+})
+
+test('reload recognizes a manually completed post-limit experiment without sending messages',async t=>{
+  const {api,state,control,complete}=await backgroundLab(t)
+  const {id}= (await state()).lab
+  const run=api.runs[0]
+  await control('pause')
+  api.end(run,'max-tokens')
+  run.idle()
+  await t.waitFor(async()=>assert.equal((await state()).history[0].status,'stopped'))
+  assert.equal(api.runs.length,1)
+  await api.unload()
+  await complete()
+  const events=[
+    {type:'user/message',data:{id:run.msg.id}},
+    {type:'turn/end',data:{reason:{kind:'max-tokens'}}},
+    {type:'turn/start',data:{}},
+    {type:'user/message',data:{id:'manual',source:{kind:'user'}}},
+    {type:'turn/end',data:{reason:{kind:'completed'}}}
+  ]
+  const storage={open:async()=>({read:async()=>({events}),close(){}})}
+  const restored=await setup(t,{storage},null,api.dir)
+  const s=await (await projectRequest(restored,'state',null,id)).json()
+  assert.equal(s.cursor,1)
+  assert.equal(s.paused,true)
+  assert.equal(s.history[0].status,'done')
+  assert.equal(restored.runs.length,0)
+})
+
+test('recover empty review and later completed experiments atomically, without replaying training', async t => {
+  const first = await setup(t)
+  await first.unload()
+  const started = Date.now() - 10000
+  const reason = '本轮应完成总结与创新，请核对科研记录。'
+  const attempts = ['review','a','b'].map((id, i) => ({
+    messageId:id, sessionId:'session-'+id, index:0, status:'stopped', turnCompleted:true,
+    reason:i ? reason : '缺少科研产物清单。', startedAt:new Date(started+i*1000).toISOString(),
+    deliveredAt:new Date(started+i*1000).toISOString(), endedAt:new Date(started+i*1000+500).toISOString(),
+    round:{runId:id,started,pending:[],ready:true,known:['1']}
+  }))
+  const aborted = { ...attempts[2], messageId:'interrupted', sessionId:'session-interrupted',
+    round:{...attempts[2].round,runId:'interrupted'}, reason:'aborted',turnCompleted:false,
+    startedAt:new Date(started+1600).toISOString(), deliveredAt:new Date(started+1601).toISOString(),
+    endedAt:new Date(started+1900).toISOString() }
+  const queue = {cursor:0,rounds:0,userPaused:true,inFlight:'b',deliveries:{0:'session-b'},
+    lab:{id:'lab',prompt:'prompt',memory:'.',goal:'goal',results:[],base:0,reason}, receipts:attempts}
+  const control = join(first.dir,'.dsh-research','lab')
+  await mkdir(control,{recursive:true})
+  const save = (file, text) => writeFile(join(first.dir,file),text)
+  await save('tasks.json.state.json', JSON.stringify({sessions:{queue}}))
+  await save('BACKLOG.md',header+'| 2 | done | A |\n| 3 | done | B |\n| 4 | pending | C |')
+  for (const name of ['EXPERIMENT_LOG','EXPERIMENT_PROTOCOL','RESEARCH_SUMMARY','FINDINGS']) await save(name+'.md',name)
+  for (const [i, r] of attempts.entries()) {
+    const runId = r.messageId
+    await save(runId+'.json','{"score":1}')
+    await writeFile(join(control,'STATE-'+runId+'.json'),JSON.stringify({runId, phase:i?'experiment':'review',
+      status:'completed',title:runId,summary:'ok',trainingPids:[],artifacts:i?[runId+'.json']:[],
+      ...(i && {ideaId:String(i+1), metrics:{score:1}})}))
+  }
+  for (const mode of ['unmatched','interrupted','retry','reloaded']) {
+    const valid = mode !== 'unmatched'
+    const interrupted = mode === 'interrupted'
+    if (interrupted || mode === 'retry') {
+      const receipts = [attempts[0], attempts[1], aborted]
+      if (!interrupted) receipts.push(attempts[2])
+      const last = receipts.at(-1)
+      await save('tasks.json.state.json',JSON.stringify({sessions:{queue:{...queue,receipts,
+        inFlight:last.messageId,deliveries:{0:last.sessionId},lab:{...queue.lab,reason:last.reason}}}}))
+      await save('BACKLOG.md',header+'| 2 | done | A |\n| 3 | '+(interrupted?'pending':'done')+' | B |\n| 4 | pending | C |')
+    }
+    const storage = {open:async id => ({close(){}, read:async () => ({events:[
+      {type:'user/message',data:{id:valid || id==='session-b' ? id.slice(8) : 'wrong'}},
+      {type:'tool/result',data:{message:{content:[{text:(id==='session-a'?'1: | 2 | pending | A |\n':'')+
+        '| 3 | pending | B |\n| 4 | pending | C |'}]}}},
+      {type:'turn/end',data:{reason:{kind:id==='session-interrupted'?'aborted':'completed'}}}
+    ]})})}
+    const api = await setup(t,{storage},null,first.dir)
+    const s = await api.state()
+    assert.equal(s.cursor, interrupted ? 2 : valid ? 3 : 0)
+    assert.equal(s.rounds, s.cursor)
+    assert.equal(s.paused, true)
+    assert.equal(s.problem, interrupted ? 'aborted' : valid ? '' : reason)
+    assert.equal(api.runs.length,0)
+    assert.deepEqual(s.lab.results.map(r=>r.runId), ['review','a','b'].slice(0,s.cursor))
+    const saved = JSON.parse(await readFile(join(first.dir,'tasks.json.state.json'))).sessions.queue
+    assert.equal(saved.userPaused,true)
+    assert.equal(saved.inFlight,interrupted ? 'interrupted' : valid ? undefined : 'b')
+    if (valid) {
+      assert.deepEqual(saved.deliveries,{0:'session-review',1:'session-a',2:interrupted?'session-interrupted':'session-b'})
+      assert.equal(saved.receipts[2].status,'stopped')
+      assert.equal(saved.receipts[2].reason,'aborted')
+      assert.equal(saved.receipts[2].index,2)
+      assert.deepEqual(saved.receipts.at(-1).round.pending,['3','4'])
+    }
+    await api.unload()
+  }
+})
+
+test('rename a paused research project without losing its identity after restart',async t=>{
+  const api=await setup(t)
+  const {id}=await (await projectRequest(api,'projects',labForm)).json()
+  await projectRequest(api,'projects',{...labForm,name:'已占用'})
+  const rename=name=>projectRequest(api,'research',{...labForm,name},id)
+  for(const name of ['已占用','   ','a'.repeat(61)]) assert.equal((await rename(name)).status,400)
+  assert.equal((await (await rename('  新名称  ')).json()).name,'新名称')
+  await api.unload()
+  const again=await setup(t,{},undefined,api.dir)
+  const entry=(await (await again.routes.projects()).json()).find(p=>p.id===id)
+  assert.equal(entry.name,'新名称')
+  const {lab}=await (await projectRequest(again,'state',null,id)).json()
+  assert.equal(lab.name,entry.name)
+  assert.equal(lab.id,id)
+  assert.equal(again.runs.length,0)
+})
+
+test('custom lab templates survive reload and control all three outgoing messages',async t=>{
+  const first=await setup(t)
+  const {id}=await (await projectRequest(first,'projects',labForm)).json()
+  const promptTemplates={main:'{{goal}}\n{{prompt}}\n自定义运行约定',correction:'补正 {{reason}}',continuation:'自定义续写'}
+  assert.equal((await projectRequest(first,'research',{...labForm,promptTemplates},id)).status,200)
+  await first.unload()
+  const api=await setup(t,{},undefined,first.dir)
+  const state=async()=> (await projectRequest(api,'state',null,id)).json()
+  const lab=(await state()).lab
+  assert.deepEqual(lab.promptTemplates,promptTemplates)
+  assert.equal(lab.effectivePrompt,[labForm.goal,labForm.content,'自定义运行约定'].join('\n'))
+  await projectRequest(api,'control',{action:'resume'},id)
+  const run=api.runs[0]
+  assert.equal(run.msg.content[0].text,lab.effectivePrompt)
+  api.end(run,'max-tokens');run.idle()
+  await t.waitFor(()=>assert.equal(api.runs.length,2))
+  const next=api.runs[1]
+  assert.equal(next.msg.content[0].text,promptTemplates.continuation)
+  const dir=join(api.dir,'.dsh-research',id)
+  const {runId}=JSON.parse(await readFile(join(dir,'RUN.json')))
+  await writeFile(join(dir,'RESEARCH_STATE.json'),JSON.stringify({runId,status:'completed',phase:'experiment',trainingPids:[]}))
+  api.end(next);next.idle()
+  await t.waitFor(()=>assert.equal(api.runs.length,3))
+  const text=api.runs[2].msg.content[0].text
+  assert.match(text,/^补正 /)
+  assert.ok(!text.includes('{{reason}}'))
+  const history=(await state()).history[0]
+  assert.equal(history.prompt,lab.effectivePrompt)
+  assert.equal(history.correction.prompt,text)
+  assert.equal(history.continuations[0].prompt,promptTemplates.continuation)
 })

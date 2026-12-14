@@ -14,6 +14,9 @@
     "index.js",
     "host.js",
     "research.js",
+    "sqlite.js",
+    "archive.js",
+    "migrate.js",
     "client.js",
     "cordis.patch.yml",
     "icon.svg"
@@ -27,6 +30,9 @@
       "platform": "web",
       "immediately": true,
       "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-model-selection",
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-client-ui-layout",
