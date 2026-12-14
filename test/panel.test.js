@@ -12,7 +12,7 @@ const state = {paused:true, sessionMode:'new', tasks:[], history:[]}
 async function render(t, fetch, context = {}) {
   let tree, panel, props
   const host = {
-    slots: { inject(key, fn) { fn() }, register(slot, component) {
+    slots: { entriesOfSlot:context.entriesOfSlot, inject(key, fn) { fn() }, register(slot, component) {
       if (slot.name === 'main') { panel = component; props = slot.inject() }
     } },
     ...context
@@ -123,7 +123,7 @@ test('right panel opens, cancels and posts the selected workspace and memory', a
   await ui.click('＋ 新建科研任务')
   assert.ok(ui.buttons('创建')[0].props.disabled)
   assert.equal(ui.all('div').find(el=>el.props.inert!==undefined).props.inert,'')
-  await ui.click('放弃')
+  await ui.click('取消')
   assert.equal(ui.all('form').length,0)
   await ui.click('＋ 新建科研任务')
   const change=(el,value)=>act(()=>el.props.onChange({target:{value}}))
@@ -133,10 +133,51 @@ test('right panel opens, cancels and posts the selected workspace and memory', a
   assert.equal(ui.all('select').length,0)
   await ui.openPicker('新建独立目录')
   await ui.pickOption('satrans/')
+  await ui.openPicker('工作区写入')
+  await ui.pickOption('完全访问')
   assert.equal(ui.buttons('创建')[0].props.disabled,false)
   await act(async()=>ui.all('form')[0].props.onSubmit({preventDefault(){}}))
-  assert.deepEqual(posted,{source:'lab',name:'验证',goal:'实验目标',content:'统一要求',memory:'satrans',workspace:'first'})
+  assert.deepEqual(posted,{source:'lab',name:'验证',goal:'实验目标',content:'统一要求',memory:'satrans',workspace:'first',permission:'danger-full-access'})
   assert.equal(ui.buttons('‹ 返回大任务列表').length,1)
+})
+
+test('create and edit reuse the model slot with task-local model, effort and team values',async t=>{
+  const choice={provider:'local',model:'B',reasoningEffort:'high'}
+  for(const edit of [false,true]){
+    let posted, menu, team
+    const lab={goal:'goal',prompt:'prompt',memory:'.',ideas:[],results:[],modelSelection:choice,teamEnabled:true}
+    const ui=await render(t,async(url,opts)=>{
+      if(opts.method==='POST'){posted=JSON.parse(opts.body);return Response.json(project)}
+      return Response.json(url.includes('setup')?[{id:'default',name:'workspace'}]:url.endsWith('/projects')?[project]:{...state,lab})
+    },{
+      remote:{get models(){throw new Error('cannot get property "remote.models" without inject')}},
+      inject(keys,bind){
+        assert.ok(keys.includes('remote.models'))
+        bind({effect:fn=>fn(),remote:{models:{catalog:async()=>({ok:true,value:{default:{provider:'local',model:'A'},groups:[]}})}}})
+      },
+      locale:{bind:()=>key=>key},
+      entriesOfSlot:key=>[{options:{key:'agent-team',id:'agent-team'},component:key.endsWith('.model')
+        ? props=>{menu=props;return props.renderSlot('conversation.input.model.pane',{})}
+        : props=>{team=props;return null}}]
+    })
+    if(edit){
+      await ui.enter()
+      await ui.click('任务设置')
+      await ui.click('编辑科研设置')
+      assert.deepEqual(menu.directory.getSnapshot().current,choice)
+    }else{
+      await ui.click('＋ 新建科研任务')
+      assert.equal(menu.directory.getSnapshot().current.model,'A')
+      act(()=>ui.all('input').find(el=>el.props.required).props.onChange({target:{value:'task'}}))
+      act(()=>ui.all('textarea')[0].props.onChange({target:{value:'goal'}}))
+      await act(async()=>menu.select(choice))
+    }
+    assert.equal(team.useProjection('agentTeam').enabled,edit)
+    await act(async()=>team.selectTeamMode(!edit))
+    await act(async()=>ui.all('form')[0].props.onSubmit({preventDefault(){}}))
+    assert.deepEqual(posted.modelSelection,choice)
+    assert.equal(posted.teamEnabled,!edit)
+  }
 })
 
 test('project card controls stay on the list and show failed requests',async t=>{
@@ -160,4 +201,113 @@ test('project card controls stay on the list and show failed requests',async t=>
   await ui.click('启动')
   assert.match(ui.text(),/另一个任务执行中/)
   assert.deepEqual(calls,['resume','pause','resume'])
+})
+
+test('paused lab can edit while waiting and recheck without starting another session',async t=>{
+  const actions=[]
+  const lab={goal:'test',prompt:'initial',memory:'.',ideas:[],results:[],waiting:true,recheckId:'message-1'}
+  const snapshot={...state,chainActive:true,lab,cursor:0,tasks:[{index:0,sessionId:'original',status:'running'}]}
+  const ui=await render(t,async(url,opts)=>{
+    if(opts.method==='POST') actions.push(JSON.parse(opts.body))
+    return Response.json(url.endsWith('/projects')?[project]:snapshot)
+  })
+  await ui.enter()
+  assert.match(ui.text(),/等待训练完成/)
+  await ui.click('任务设置')
+  await ui.click('编辑科研设置')
+  assert.match(ui.text(),/下一次投递生效/)
+  assert.ok(ui.all('textarea').every(el=>el.props.readOnly))
+  await ui.click('取消')
+  await ui.click('重新验收')
+  assert.deepEqual(actions,[{action:'recheck',messageId:'message-1'}])
+})
+
+test('overview groups accepted experiments by latest idea and primary decision', async t => {
+  const ideas = ['done（修订 38a passed=true，晋级）','done（discard）','done（保留作交互研究候选）','done','done','pending','done（discard）']
+    .map((status,id)=>({id:String(id),status,pending:id===5}))
+  const results = [0,1,2,3,4,1].map((id,n)=>({
+    runId:String(n),ideaId:String(id),phase:'experiment',title:'实验'+n,
+    metrics:id===1?{passed:true}:id===3?{passed:false}:{},artifacts:[],summary:'参考 passed=true'
+  }))
+  results.push({phase:'review',runId:'review',metrics:{},artifacts:[],title:'复核'})
+  const lab={goal:'test',memory:'.',ideas,results}
+  const ui=await render(t,async url=>Response.json(url.endsWith('/projects')?[project]:{...state,lab}))
+  await ui.enter()
+  const cards=ui.all('div').find(el=>el.props.className==='ar-verdicts').children
+  assert.deepEqual(cards.map(c=>c.findAllByType('summary')[0].children[1]),['有效灵感','无效灵感','未明确判定'])
+  assert.deepEqual(cards.map(c=>c.findAllByType('article').map(a=>a.findByType('strong').children[0])),
+    [['#2 · 实验2','#0 · 实验0'],['#1 · 实验5','#3 · 实验3'],['#4 · 实验4']])
+})
+
+test('research workspace separates metrics, keeps pending work unaccepted and opens raw evidence',async t=>{
+  const results=[
+    {runId:'a',ideaId:'49',phase:'experiment',title:'分层解码',metrics:{hier_mean_acc:.69907,hier_ens_acc:.71991,delta_vs_idea38a_pp:1.003},artifacts:['results/file.csv'],summary:'分层摘要',sessionId:'s'},
+    {runId:'b',ideaId:'48',phase:'experiment',title:'预警',metrics:{kept_mean_accuracy_pp:73.09},artifacts:[]}
+  ]
+  const lab={id:'lab',goal:'目标',results,activeIdeaId:'51',outcomes:[{run_id:'a',verdict:'good'},{run_id:'b',verdict:'good'}],
+    ideas:['49','48','51'].map(id=>({id,title:'方向'+id,status:'done',done:true}))}
+  const ui=await render(t,async(url,opts)=>{
+    assert.notEqual(opts.method,'POST')
+    return Response.json(url.endsWith('/projects')?[project]:url.includes('/library')?{docs:{'FINDINGS.md':'## 完整发现\n检验正文'}}:{...state,lab})
+  })
+  await ui.enter()
+  assert.match(ui.text(),/69.91%/)
+  assert.doesNotMatch(ui.text(),/results\/file.csv/)
+  await ui.click('种子集成')
+  assert.match(ui.text(),/71.99%/)
+  assert.doesNotMatch(ui.text(),/73.09%/)
+  await ui.click('灵感库')
+  assert.match(ui.text(),/待验收/)
+  await ui.click('实验中心')
+  await act(async()=>ui.all('input')[0].props.onChange({target:{value:'#49'}}))
+  assert.equal(ui.all('tbody')[0].findAllByType('tr').length,1)
+  await act(async()=>ui.all('tbody')[0].findByType('tr').props.onClick())
+  assert.match(ui.text(),/results\/file.csv/)
+  await ui.click('关闭 ✕')
+  await ui.click('科研发现')
+  assert.match(ui.text(),/完整发现/)
+  await ui.click('模型库')
+  assert.match(ui.text(),/模型演化/)
+  await ui.click('科研助手')
+  await ui.click('瓶颈分析')
+  assert.match(ui.text(),/外部确认/)
+})
+
+test('editing a lab preloads its name and refreshes the title after saving',async t=>{
+  const lab={goal:'目标',prompt:'要求',memory:'.',ideas:[],results:[]}
+  const ui=await render(t,async(url,opts)=>{
+    if(opts.method==='POST'){
+      lab.name=JSON.parse(opts.body).name
+      return Response.json({ok:true,name:lab.name})
+    }
+    return Response.json(url.endsWith('/projects')?[project]:{...state,lab})
+  })
+  await ui.enter()
+  await ui.click('任务设置')
+  await ui.click('编辑科研设置')
+  const field=ui.all('input').find(el=>el.props.required)
+  assert.equal(field.props.value,project.name)
+  act(()=>field.props.onChange({target:{value:'  新名称  '}}))
+  await act(async()=>ui.all('form')[0].props.onSubmit({preventDefault(){}}))
+  assert.equal(ui.all('h1')[0].children[0],'新名称')
+})
+
+test('task settings show, edit and preview each research template',async t=>{
+  const lab={goal:'目标',prompt:'要求',memory:'.',ideas:[],results:[],effectivePrompt:'目标 / 要求',
+    promptTemplates:{main:'{{goal}} / {{prompt}}',correction:'补正 {{reason}}',continuation:'续写原文'}}
+  let posted
+  const ui=await render(t,async(url,opts)=>{
+    if(opts.method==='POST'){posted=JSON.parse(opts.body);return Response.json({ok:true})}
+    return Response.json(url.endsWith('/projects')?[project]:{...state,lab})
+  })
+  await ui.enter()
+  await ui.click('任务设置')
+  for(const s of ['目标 / 要求','补正 {{reason}}','续写原文']) assert.ok(ui.text().includes(s))
+  await ui.click('编辑科研设置')
+  assert.equal(ui.all('textarea').length,5)
+  assert.ok(ui.all('textarea').every(el=>!el.props.readOnly))
+  act(()=>ui.all('textarea')[2].props.onChange({target:{value:'新约定 {{prompt}}'}}))
+  assert.equal(ui.all('pre')[0].children[0],'新约定 要求')
+  await act(async()=>ui.all('form')[0].props.onSubmit({preventDefault(){}}))
+  assert.deepEqual(posted.promptTemplates,{...lab.promptTemplates,main:'新约定 {{prompt}}'})
 })
