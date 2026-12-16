@@ -617,9 +617,18 @@ window.__ModuleLoader__.load({
       .rw .rw-stats b {color:var(--tone,inherit)}
       .rw-pill {display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:3px 8px;background:color-mix(in srgb,var(--tone,var(--muted)) 10%,transparent);color:var(--tone,var(--muted));font-size:12px;white-space:nowrap}
       .rw-pill:before {content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
-      .rw-hero {background:var(--surface);display:flex;flex-direction:column;justify-content:space-between;gap:14px}
+      .rw-hero {background:var(--surface);display:flex;flex-direction:column;gap:18px}
+      .rw-result {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;font-variant-numeric:tabular-nums}
+      .rw-result span {font-size:13px;color:var(--accent-text)}
+      .rw-result small {flex-basis:100%}
+      .rw-details {display:grid;gap:13px;border-top:1px solid var(--line);padding-top:16px}
+      .rw-details .rw-row {align-items:baseline;font-size:13px;overflow-wrap:anywhere}
+      .rw-details .rw-row>:last-child {margin-left:auto;text-align:right}
+      .rw-hero footer {margin-top:auto;border-top:1px solid var(--line);padding-top:12px}
       .rw-score {font-size:34px;letter-spacing:-1px;display:block;line-height:1.35;font-weight:600}
-      .rw-chart {width:100%;display:block;max-height:228px;overflow:visible;margin:10px 0}
+      .rw-scrollChart {overflow-x:auto;margin:10px 0}
+      .rw-chart {width:100%;display:block;max-height:280px}
+      .rw-chart text.rw-value {font-size:9px;font-weight:600;fill:var(--ink);font-variant-numeric:tabular-nums}
       .rw .rw-table tbody tr:has(button) {cursor:pointer}
       .rw .rw-alert>div:first-child {overflow-wrap:anywhere}
       .rw .rw-table tr:focus-within {background:var(--soft)}
@@ -631,8 +640,6 @@ window.__ModuleLoader__.load({
         .rw .rw-alert>div:first-child {flex-basis:100%}
         .rw .rw-alert {gap:7px}
         .rw .rw-alert .ar-btn {padding:5px 7px;font-size:12px}
-        .rw .rw-chart text {font-size:16px}
-        .rw .rw-chart g:nth-of-type(even)[role=button] text {display:none}
         .rw .rw-top .ar-btn {padding:6px 9px}
         .rw .rw-stats b {font-size:21px}
       }
@@ -1325,34 +1332,41 @@ window.__ModuleLoader__.load({
 
     function Trend({rows,inspect,mode,setMode}) {
       const field=mode==='单模型'?'single':'ensemble';
-      const [zoom,setZoom]=React.useState(false);
+      const [zoom,setZoom]=React.useState(true);
       const all=rows.filter(x=>Number.isFinite(x[field]));
       const canZoom=all.some(x=>x[field]<.6)&&all.some(x=>x[field]>=.6);
       const points=zoom&&canZoom?all.filter(x=>x[field]>=.6):all;
       const values=points.map(x=>100*x[field]);
-      const low=Math.max(0,Math.floor(Math.min(...values)-1)), high=Math.min(100,Math.ceil(Math.max(...values)+1));
-      const x=i=>55+458*(points.length===1 ? .5 : i/(points.length-1));
+      const min=Math.min(...values),max=Math.max(...values);
+      const step=[.5,1,2,5,10,20].find(n=>max-min<=5*n) || 20;
+      const low=Math.max(0,Math.floor((min-step*.25)/step)*step);
+      const high=Math.min(100,Math.ceil((max+step*.25)/step)*step);
+      const ticks=Array.from({length:1+(high-low)/step},(_,i)=>high-i*step);
+      const width=Math.max(550,44+38*points.length);
+      const x=i=>63+(width-82)*(points.length===1 ? .5 : i/(points.length-1));
       const y=v=>146-124*(v-low)/(high-low);
       const coords=values.map((v,i)=>x(i)+','+y(v)).join(' ');
       const [focus,setFocus]=React.useState(null);
       const chosen=points.find(x=>x.r.runId===focus)||points.at(-1);
       return card(rowOf(heading('开发集准确率'),segment(['单模型','种子集成'],mode,v=>{setFocus(null);setMode(v)})),
         !chosen?hint('暂未记录可比较的开发集成绩'):h(React.Fragment,null,
-        h('svg',{viewBox:'0 0 550 177',className:'rw-chart','aria-label':'Graz T run5，按验收顺序排列'},
-          [0,1,2,3,4].map(i=>h('g',{key:i},h('line',{x1:42,x2:525,y1:22+31*i,y2:22+31*i,stroke:'var(--line)',strokeDasharray:'4 4'}),
-            h('text',{x:0,y:26+31*i},+(high-(high-low)*i/4).toFixed(1)+'%'))),
+        hint(field==='single'?'单模型均值 · 每个随机种子单独预测，分别计算准确率后取平均':'种子集成 · 先将各模型的预测概率等权平均，再计算准确率'),
+        h('div',{className:'rw-scrollChart'},h('svg',{viewBox:'0 0 '+width+' 187',style:{minWidth:width*1.25},className:'rw-chart','aria-label':'Graz T run5，按验收顺序排列'},
+          ticks.map(v=>h('g',{key:v},h('line',{x1:42,x2:width,y1:y(v),y2:y(v),stroke:'var(--line)',strokeDasharray:'4 4'}),
+            h('text',{x:0,y:y(v)+4},v+'%'))),
           h('polygon',{points:coords+' '+x(values.length-1)+',146 '+x(0)+',146',fill:'var(--brand)',opacity:.065}),
           h('polyline',{points:coords,stroke:'var(--brand)',strokeWidth:2.4,fill:'none',strokeLinejoin:'round'}),
-          h('line',{x1:42,x2:525,y1:y(Math.max(...values)),y2:y(Math.max(...values)),stroke:'var(--brand)',strokeDasharray:'5 5',opacity:.7}),
+          h('line',{x1:42,x2:width,y1:y(max),y2:y(max),stroke:'var(--brand)',strokeDasharray:'5 5',opacity:.7}),
           points.map((item,i)=>h('g',{key:item.r.runId,role:'button',tabIndex:0,
             'aria-label':'#'+item.id+' '+item.name+' '+pct(item[field]),onMouseEnter:()=>setFocus(item.r.runId),onFocus:()=>setFocus(item.r.runId),
             onClick:()=>inspect(item),onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inspect(item)}}},
             h('circle',{cx:x(i),cy:y(values[i]),r:10,fill:'transparent'}),
             h('circle',{cx:x(i),cy:y(values[i]),r:chosen===item?6:4.5,stroke:'var(--paper)',strokeWidth:1.6,fill:item.verdict==='good'?'var(--brand)':'var(--subtle)'}),
-            h('text',{x:x(i),y:167,textAnchor:'middle'},'#'+item.id)))),
+            h('text',{x:x(i),y:165,textAnchor:'middle'},'#'+item.id),
+            h('text',{className:'rw-value',x:x(i),y:180,textAnchor:'middle'},pct(item[field])))))),
         rowOf(link('#'+chosen.id+' '+chosen.name+' · '+pct(chosen[field]),()=>inspect(chosen)),hint('run5 · 虚线为最高观测值')),
-        rowOf(hint(field==='single'?'三种子均值 · 蓝点为有效灵感':'等权概率平均 · 含附加对比'),
-          canZoom&&link(zoom?'显示全部（已隐藏 '+(all.length-points.length)+' 项）':'聚焦 ≥60%',()=>setZoom(!zoom)))));
+        rowOf(hint('蓝点为有效灵感'+(zoom&&canZoom?' · 低于 60% 的实验另列 '+all.filter(x=>x[field]<.6).map(x=>'#'+x.id+' '+pct(x[field])).join('、'):'')),
+          canZoom&&link(zoom?'显示全部实验':'聚焦 ≥60%',()=>setZoom(!zoom)))));
     }
 
     // Render research notes as text nodes only, including untrusted agent output.
@@ -1496,11 +1510,18 @@ window.__ModuleLoader__.load({
           isEEG?h(Trend,{rows,inspect,mode,setMode}):card(heading('近期进展'),last?link(last.title,()=>setDrawer({item:{r:last}})):hint('等待首轮验收'),prose(lab.goal)),
           h('section',{className:'rw-card rw-hero'},
             rowOf(heading(best?'单模型最佳候选':'模型记录'),link('模型库 →',()=>go(6))),
-            best?h('div',null,h('b',{className:'rw-score'},pct(best.single)),link('#'+best.id+' · '+best.name,()=>inspect(best)),
-              h('p',null,hint('开发集 · 三种子均值'))):hint(chapters(bestDoc)[1]?.head||'以最佳模型记录为准'),
-            best && rowOf(hint('相对主对照'),pill(pp(best.delta),'good')),
-            best && hint('开发通过，外部确认另计。'),
-            link('查看模型记录',()=>article('最佳模型记录',bestDoc)))),
+            best?h(React.Fragment,null,
+              h('div',{className:'rw-result'},hint('开发集平均准确率'),
+                h('b',{className:'rw-score'},pct(best.single)),
+                Number.isFinite(best.delta)&&h('span',null,'较主对照 '+pp(best.delta))),
+              h('div',{className:'rw-details'},
+                rowOf(hint('候选模型'),link('#'+best.id+' · '+best.name,()=>inspect(best))),
+                rowOf(hint('开发集'),h('span',null,'Graz T · run5')),
+                rowOf(hint('评估范围'),h('span',null,'9 人 × 3 个随机种子')),
+                rowOf(hint('开发验证'),pill('已通过','good'))))
+              :hint(chapters(bestDoc)[1]?.head||'以最佳模型记录为准'),
+            h('footer',{className:'rw-row'},best&&hint('外部验证结果另计'),
+              link('查看模型记录',()=>article('最佳模型记录',bestDoc))))),
         h('div',{className:'rw-grid'},
           card(rowOf(heading('最近实验'),link('全部实验 →',()=>go(3))),table(latest.slice(0,5),true),
             last&&last.phase!=='experiment'&&link('最近阶段 · '+last.title,()=>setDrawer({item:{r:last}}))),
