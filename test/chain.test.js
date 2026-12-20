@@ -26,12 +26,13 @@ async function setup(t, config = {}, sessions, existingDir) {
           id, inbox: config.inbox, status: config.agentStatus?.(id, runs.length) ?? 'idle',
           session: { id, append(type, data) { appends.push({ id, type, data }) } }, whenIdle: () => idle.promise,
           followup(msg) {
-            runs.push({ id, msg, cwd: locations.get(id), idle: idle.resolve })
+            runs.push({ id, msg, cwd: locations.get(id), idle: idle.resolve, agent:this })
             handlers['session/event']({ id }, { type: 'user/message', data: msg })
           }
         } }
       }
-    }
+    },
+    ...(config.services ?? {})
   }
   apply({
     waterfall: config.waterfall,
@@ -51,7 +52,7 @@ async function setup(t, config = {}, sessions, existingDir) {
   const control = async (action = 'resume') => (await routes.control({ json: async () => ({ action }) })).json()
   const state = async () => (await routes.state()).json()
   const start = run => handlers['session/event']({ id: run.id }, {type:'turn/start',data:{}})
-  return { dir, start, end, control, state, runs, appends, routes, connect, unload: () => Promise.all(lifecycles.map(fn => fn())) }
+  return { dir, handlers, start, end, control, state, runs, appends, routes, connect, unload: () => Promise.all(lifecycles.map(fn => fn())) }
 }
 
 test('only the active completed task plus idle advances once', async t => {
@@ -134,7 +135,7 @@ test('late DSH connection registers the panel and accepts a new task without sta
   const { routes, connect, state, runs } = await setup(t, { delayConnection: true }, { old: { cursor: 2 } })
   assert.deepEqual(Object.keys(routes), [])
   connect()
-  assert.deepEqual(Object.keys(routes).sort(), ['control', 'delete-task', 'library', 'projects', 'research', 'state', 'tasks'])
+  assert.deepEqual(Object.keys(routes).sort(), ['control', 'delete-task', 'library', 'memory', 'profile', 'projects', 'research', 'state', 'tasks'])
   assert.equal((await state()).counts.sent, 2)
   const request = new Request('http://localhost/api/auto-round/tasks', {
     method: 'POST', body: JSON.stringify({ prompt: '检查新增任务' })
@@ -695,14 +696,14 @@ test('reload rechecks the old mixed metrics failure once without starting anothe
   }
 })
 
-test('reload rechecks a round rejected by the current per-key metrics gate', async t => {
+for(const legacyKnowledge of [false,true]) test('reload rechecks a round rejected by '+(legacyKnowledge?'legacy evidence arrays':'the current per-key metrics gate'), async t => {
   // Regression for the 2.1-era gate text: a string metric value ("7/9") parks
   // the chain with this reason; after the state file is corrected, one reload
   // must recheck the original artifacts and accept the round without a new
   // session. The reason must match lab.reason exactly, as the runner writes it.
-  const reason = '实验指标仅支持有限数值或布尔值，请检查：ea_topo_improved_subjects'
+  const reason = legacyKnowledge?'knowledge 仅用于实验，最多 20 条。需提供 kind（finding 或 method）、标题（≤180 字）、正文（≤5000 字）及本轮产物路径 evidence。':'实验指标仅支持有限数值或布尔值，请检查：ea_topo_improved_subjects'
   const receipt = {
-    status:'stopped', reason, index:0, messageId:'attempt', sessionId:'original',
+    status:'stopped', reason, index:0, messageId:'attempt', sessionId:'original',turnCompleted:legacyKnowledge,
     deliveredAt:'2026-12-13T03:00:00.000Z', endedAt:'2026-12-13T03:10:00.000Z',
     round:{ runId:'original-run', started:1, pending:['9'], ready:true, known:['9'] }
   }
@@ -720,7 +721,8 @@ test('reload rechecks a round rejected by the current per-key metrics gate', asy
   const metrics = {score:0.5, improved:7, passed:true}
   await writeFile(join(control,'RESEARCH_STATE.json'),JSON.stringify({
     runId:'original-run',status:'completed',phase:'experiment',ideaId:'9',title:'A',
-    summary:'passed',metrics,trainingPids:[],artifacts:['result.json']
+    summary:'passed',metrics,trainingPids:[],artifacts:['result.json'],
+    knowledge:legacyKnowledge?[{kind:'finding',title:'test',body:'test',evidence:['result.json']}]:undefined
   }))
   const api = await setup(t,{storage:{}},undefined,first.dir)
   const state = await api.state()
@@ -729,6 +731,7 @@ test('reload rechecks a round rejected by the current per-key metrics gate', asy
   assert.equal(state.cursor,1)
   assert.equal(state.lab.results.length,1)
   assert.deepEqual(state.lab.results[0].metrics,metrics)
+  if(legacyKnowledge) assert.equal(state.lab.results[0].knowledge[0].evidence,'result.json')
   assert.equal(state.history[0].status,'done')
   assert.equal(api.runs.length,0)
   await api.unload()
@@ -898,10 +901,53 @@ test('recheck accepts corrected evidence exactly once, without delivering a prom
   const library=await (await projectRequest(api,'library',null,s.lab.id)).json()
   assert.equal(library.docs['EXPERIMENT_LOG.md'],'experiment 1')
   assert.equal(library.ideas[0].status,'done')
+  const memory=await (await projectRequest(api,'memory',{query:'#1',kind:'experiment'},s.lab.id)).json()
+  assert.equal(memory.hits[0].run,s.lab.results[0].runId)
+  const request=async body=>(await projectRequest(api,'memory',body,s.lab.id)).json()
+  assert.equal((await request({action:'graph'})).nodes[0].id,'1')
+  assert.equal((await request({action:'reviews'})).reviews[0].status,'limited')
+  const {id:second}=await (await projectRequest(api,'projects',{...labForm,name:'另一个实验室',memory:'isolated'})).json()
+  assert.equal((await request({action:'peers'})).peers[0].name,'另一个实验室')
+  await request({action:'grant',peer:second,enabled:true})
+  const transfer=()=>projectRequest(api,'memory',{action:'transfer',peer:s.lab.id,query:'#1',lexical:true},second)
+  assert.equal((await (await transfer()).json()).hits[0].run,s.lab.results[0].runId)
+  await request({action:'grant',peer:second,enabled:false})
+  assert.equal((await transfer()).status,400)
   assert.deepEqual(await (await projectRequest(api,'library',null,'main')).json(),{})
   assert.equal(s.problem,'')
   assert.equal(s.paused,true)
   assert.equal(api.runs.length,1)
+})
+
+test('an incorrect artifact list gets one same-session repair, without echoing a path in the prompt',async t=>{
+  const {api,state,marker,complete}=await backgroundLab(t)
+  await complete()
+  await marker({artifacts:['result.json','do-not-echo.csv']})
+  api.end(api.runs[0]); api.runs[0].idle()
+  await t.waitFor(()=>assert.equal(api.runs.length,2),{timeout:10000})
+  const fix=api.runs[1]
+  assert.equal(api.runs[0].id,fix.id)
+  assert.match(fix.msg.content[0].text,/artifacts\[1\]/)
+  assert.doesNotMatch(fix.msg.content[0].text,/do-not-echo/)
+  api.start(fix)
+  await marker({knowledge:[{kind:'method',title:'result',body:'check',evidence:['result.json']}]})
+  api.end(fix); fix.idle()
+  await t.waitFor(async()=>assert.equal((await state()).cursor,1),{timeout:10000})
+  assert.equal((await state()).lab.results[0].knowledge[0].evidence,'result.json')
+  await api.unload()
+})
+
+test('blocked experiments stay pending and do not request a submission correction',async t=>{
+  const {api,state,marker}=await backgroundLab(t)
+  await marker({status:'blocked',title:'Training error',summary:'coverage check failed'})
+  api.end(api.runs[0]); api.runs[0].idle()
+  await t.waitFor(async()=>assert.equal((await state()).paused,true),{timeout:10000})
+  const s=await state()
+  assert.equal(s.lab.blocked,'Training error')
+  assert.equal(s.cursor,0)
+  assert.equal(api.runs.length,1)
+  assert.equal(s.lab.results.length,0)
+  await api.unload()
 })
 
 test('scheduler corrects the same run once and advances automatically across two more boundaries',async t=>{
@@ -1225,4 +1271,249 @@ test('custom lab templates survive reload and control all three outgoing message
   assert.equal(history.prompt,lab.effectivePrompt)
   assert.equal(history.correction.prompt,text)
   assert.equal(history.continuations[0].prompt,promptTemplates.continuation)
+})
+
+test('new INR lab calls the model for its display profile and can regenerate it', async t => {
+  const requests = []
+  const answers = [
+    {
+      kind: 'inr', label: '无损 INR 压缩', summary: '逐像素无损前提下压缩字节与耗时。',
+      primary: 'model_bytes', chart: { metric: 'model_bytes', title: '单图模型字节', note: '越低越好' },
+      dimensions: [{ id: 'size', title: '存储体积', hint: '模型与总包字节分开统计' }],
+      metrics: [{ key: 'model_bytes', label: '模型字节', unit: 'B', better: 'lower', dimension: 'size' }],
+      modelDesign: { title: 'INR 编解码链路', summary: '训练、压缩、独立解码', stages: [{ name: '训练', detail: '拟合单图 INR' }], checkpoints: ['逐像素零差'] },
+    },
+    {
+      kind: 'inr', label: '无损 INR 压缩（重识别）',
+      primary: 'T_total_s', chart: { metric: 'T_total_s', title: '端到端耗时', note: '越低越好' },
+      dimensions: [{ id: 'speed', title: '耗时与加速', hint: '端到端' }],
+      metrics: [
+        { key: 'T_total_s', label: '端到端耗时', unit: 's', better: 'lower', dimension: 'speed' },
+      ],
+      modelDesign: { title: '修订设计', stages: [{ name: '验收', detail: '配对计时' }], checkpoints: [] },
+    },
+  ]
+  const services = {
+    agentDefaultModel: { currentSelection: () => ({ provider: 'local', model: 'deepseek-chat' }) },
+    llm: {
+      listProviders: () => [],
+      async *stream(options) {
+        const index = requests.push(options) - 1
+        yield { type: 'reasoning-delta', text: '...' }
+        yield { type: 'text-delta', text: '```json\n' + JSON.stringify(answers[Math.min(index, answers.length - 1)]) + '\n```' }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      },
+    },
+  }
+  const api = await setup(t, { services })
+  const form = { source: 'lab', name: 'INR 无损图像表示与压缩', goal: '逐像素无损地降低字节与耗时', content: '按协议验收。', memory: '.' }
+  const created = await projectRequest(api, 'projects', form)
+  assert.equal(created.status, 200)
+  const { id } = await created.json()
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].provider, 'local')
+  assert.equal(requests[0].model, 'deepseek-chat')
+  const prompt = requests[0].messages[0].content[0].text
+  assert.match(prompt, /INR 无损图像表示与压缩/)
+  assert.match(prompt, /逐像素无损地降低字节与耗时/)
+  const state = await (await projectRequest(api, 'state', null, id)).json()
+  assert.equal(state.lab.metricProfile.source, 'llm')
+  assert.equal(state.lab.metricProfile.label, '无损 INR 压缩')
+  assert.equal(state.lab.metricProfile.chart.metric, 'model_bytes')
+  assert.deepEqual(state.lab.metricProfile.dimensions.map(d => d.title), ['存储体积'])
+  assert.equal(state.lab.metricProfile.modelDesign.title, 'INR 编解码链路')
+  const refreshed = await (await projectRequest(api, 'profile', {}, id)).json()
+  assert.equal(refreshed.ok, true)
+  assert.equal(refreshed.source, 'llm')
+  assert.equal(requests.length, 2)
+  const after = await (await projectRequest(api, 'state', null, id)).json()
+  assert.equal(after.lab.metricProfile.label, '无损 INR 压缩（重识别）')
+  assert.equal(after.lab.metricProfile.chart.metric, 'T_total_s')
+
+  // EEG labs keep their built-in panel profile and never spend a model call.
+  const eeg = await projectRequest(api, 'projects', { source: 'lab', name: '脑机接口科研', goal: '运动想象 EEG 解码', content: '按协议。', memory: '.' })
+  const eegId = (await eeg.json()).id
+  assert.equal(requests.length, 2)
+  const eegState = await (await projectRequest(api, 'state', null, eegId)).json()
+  assert.equal(eegState.lab.metricProfile.kind, 'eeg')
+  assert.equal(eegState.lab.metricProfile.metrics.length, 0)
+})
+
+test('aborted chat with live trainer retains round and resumes without second delivery',async t=>{
+  const {api,state,control,marker,dir,runId}=await backgroundLab(t)
+  await marker({status:'running',trainingPids:[process.pid]})
+  api.end(api.runs[0],'aborted')
+  await t.waitFor(async()=>assert.equal((await state()).lab.waiting,true))
+  assert.equal((await state()).paused,false)
+  await control('pause')
+  assert.equal((await state()).paused,true)
+  await control('resume')
+  assert.equal((await state()).chainActive,true)
+  assert.equal((await state()).problem,'')
+  assert.equal(api.runs.length,1)
+  assert.equal(JSON.parse(await readFile(join(dir,'RUN.json'))).runId,runId)
+})
+
+test('resume reconnects a stopped receipt to its original live trainer',async t=>{
+  const {api,state,control,marker,dir,runId}=await backgroundLab(t)
+  api.end(api.runs[0],'aborted')
+  await t.waitFor(async()=>assert.equal((await state()).paused,true))
+  await marker({status:'running',trainingPids:[process.pid]})
+  assert.equal((await control('resume')).status,200)
+  assert.equal((await state()).lab.waiting,true)
+  assert.equal((await state()).paused,false)
+  assert.equal(api.runs.length,1)
+  assert.equal(JSON.parse(await readFile(join(dir,'RUN.json'))).runId,runId)
+})
+
+test('context overflow compacts once and keeps the original experiment',async t=>{
+  let calls=0
+  const {api,state,runId}=await backgroundLab(t,{services:{compaction:{async compactNow(){calls++;return {summarySeq:12}}}}})
+  const first=api.runs[0]
+  const error={code:'context_length_exceeded'}
+  const overflow=()=>{
+    api.handlers['agent/error']({agent:first.agent,error})
+    api.handlers['session/event']({id:first.id},{type:'turn/end',data:{reason:{kind:'error',error}}})
+  }
+  overflow();first.idle()
+  await t.waitFor(()=>assert.equal(api.runs.length,2))
+  assert.equal(api.runs[1].id,first.id)
+  assert.ok(api.runs[1].msg.content[0].text.includes(runId))
+  overflow()
+  await t.waitFor(async()=>assert.equal((await state()).paused,true))
+  assert.equal(calls,1)
+  assert.equal(api.runs.length,2)
+})
+
+test('stream silence recovers once, never during a tool wait',async t=>{
+  const {api,state}=await backgroundLab(t)
+  const first=api.runs[0], agent=first.agent
+  agent.status='running'
+  let cancellations=0
+  agent.cancel=(reason,opts)=>{
+    assert.equal(opts.keepInbox,true)
+    cancellations++
+    agent.status='idle'
+    api.handlers['session/event']({id:first.id},{type:'turn/end',data:{reason:{kind:'aborted',reason}}})
+    first.idle()
+  }
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.now()})
+  const frame=type=>api.handlers['agent/assistant-stream']({agent,frame:{attemptId:'a',type}})
+  frame('start');frame('end')
+  t.mock.timers.tick(700000)
+  assert.equal(cancellations,0)
+  frame('start')
+  t.mock.timers.tick(500000)
+  frame('chunk')
+  t.mock.timers.tick(100001)
+  assert.equal(cancellations,0)
+  t.mock.timers.tick(500000)
+  t.mock.timers.reset()
+  assert.equal(cancellations,1)
+  await t.waitFor(()=>assert.equal(api.runs.length,2))
+  assert.equal((await state()).history[0].continuations[0].cause,'stall')
+})
+
+test('training already exited on turn end still gets a single closeout',async t=>{
+  const {api,state,marker}=await backgroundLab(t)
+  await marker({status:'running',trainingPids:[2147483646]})
+  t.mock.timers.enable({apis:['setTimeout']})
+  api.end(api.runs[0]);api.runs[0].idle()
+  await t.waitFor(async()=>assert.equal((await state()).lab.waiting,true))
+  t.mock.timers.tick(10001)
+  t.mock.timers.reset()
+  await t.waitFor(()=>assert.equal(api.runs.length,2))
+  assert.match(api.runs[1].msg.content[0].text,/禁止重复启动/)
+})
+
+test('PID overlap retries verification with original evidence and retains failure',async t=>{
+  const {api,state,marker,complete,control}=await backgroundLab(t)
+  await complete()
+  await marker({trainingPids:[process.pid]})
+  t.mock.timers.enable({apis:['setTimeout']})
+  api.end(api.runs[0]);api.runs[0].idle()
+  await t.waitFor(async()=>assert.equal((await state()).history[0].acceptanceFailures?.length,1))
+  await control('pause')
+  await marker({})
+  t.mock.timers.tick(10001)
+  t.mock.timers.reset()
+  await t.waitFor(async()=>assert.equal((await state()).cursor,1),{timeout:10000})
+  assert.equal(api.runs.length,1)
+  assert.equal((await state()).history[0].acceptanceFailures[0].transient,true)
+})
+
+test('output limit checks the completed marker before sending any continuation',async t=>{
+  const {api,state,complete,control}=await backgroundLab(t)
+  await complete()
+  await control('pause')
+  api.end(api.runs[0],'max-tokens')
+  api.runs[0].idle()
+  await t.waitFor(async()=>assert.equal((await state()).cursor,1),{timeout:10000})
+  assert.equal(api.runs.length,1)
+  assert.equal((await state()).paused,true)
+})
+
+test('context error during active training waits instead of starting compaction or training',async t=>{
+  const {api,state,marker}=await backgroundLab(t)
+  const first=api.runs[0]
+  await marker({status:'running',trainingPids:[process.pid]})
+  api.handlers['session/event']({id:first.id},{type:'turn/end',data:{reason:{kind:'error',error:{message:'context window exceeded'}}}})
+  first.idle()
+  await t.waitFor(async()=>assert.equal((await state()).lab.waiting,true))
+  assert.equal(api.runs.length,1)
+})
+
+async function interruptedResearch(t) {
+  const lab=await backgroundLab(t)
+  const {api,marker,state}=lab
+  await marker({status:'running',trainingPids:[2147483646]})
+  t.mock.timers.enable({apis:['setTimeout']})
+  api.handlers['agent/disposed']({agent:api.runs[0].agent})
+  await t.waitFor(async()=>assert.equal((await state()).history[0].reason,'会话关闭'))
+  await state()
+  return lab
+}
+
+for(const decision of ['hold','restart','finalize','stale','alive']) {
+  test('interrupted experiment diagnosis '+decision,async t=>{
+    const {api,state,marker,dir,runId,complete,control}=await interruptedResearch(t)
+    t.mock.timers.tick(15001)
+    t.mock.timers.reset()
+    await t.waitFor(()=>assert.equal(api.runs.length,2),{timeout:10000})
+    const triage=api.runs[1]
+    const d=(await state()).history[0].recovery
+    assert.notEqual(triage.id,api.runs[0].id)
+    assert.equal(d.stage,'diagnose')
+    assert.equal(d.attempt,1)
+    assert.equal(JSON.parse(await readFile(join(dir,'RUN.json'))).runId,runId)
+    if(decision==='alive') await marker({status:'running',trainingPids:[process.pid]})
+    await writeFile(join(api.dir,d.file),JSON.stringify({
+      token:decision==='stale'?'wrong':d.token, runId,ideaId:'1',
+      decision:['alive','stale'].includes(decision)?'restart':decision,reason:'checked'
+    }))
+    api.end(triage);triage.idle()
+    if(['hold','alive','stale'].includes(decision)){
+      await t.waitFor(async()=>assert.equal((await state()).paused,true))
+      assert.equal(api.runs.length,2)
+      assert.equal((await state()).cursor,0)
+    } else {
+      await t.waitFor(()=>assert.equal(api.runs.length,3),{timeout:10000})
+      assert.equal(api.runs[2].id,triage.id)
+      assert.match(api.runs[2].msg.content[0].text,decision==='restart'?/仅恢复未完成作业/:/禁止启动任何训练/)
+      await control('pause')
+      await complete()
+      api.end(api.runs[2])
+      await t.waitFor(async()=>assert.equal((await state()).cursor,1),{timeout:10000})
+      assert.equal((await state()).lab.results.length,1)
+    }
+  })
+}
+
+test('pause cancels scheduled automatic diagnosis',async t=>{
+  const {api,control,state}=await interruptedResearch(t)
+  await control('pause')
+  t.mock.timers.tick(60001)
+  t.mock.timers.reset()
+  await state()
+  assert.equal(api.runs.length,1)
 })

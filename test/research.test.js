@@ -72,6 +72,51 @@ test('reject active jobs, stale tokens, missing evidence, old or escaped files a
     await assert.rejects(verify({metrics:{score:1,extra}}), /请检查：extra/)
   }
   const mixed = {score:0, gate_a_pass:true, gate_b_pass:false}
+  const note={kind:'finding',title:'结论',body:'在本划分未见提升',evidence:'satrans/result.json'}
+  assert.deepEqual((await verify({knowledge:[note]})).knowledge,[note])
+  const second='satrans/trace.json'
+  await save('trace.json','{}')
+  const multi=await verify({artifacts:['./satrans/result.json',second,second],
+    knowledge:[{...note,evidence:['.\\satrans\\result.json',second,second]}]})
+  assert.deepEqual(multi.artifacts,[note.evidence,second])
+  assert.deepEqual(multi.knowledge,[{...note,evidenceFiles:[note.evidence,second]}])
+  assert.deepEqual((await verify({knowledge:[{...note,evidence:[note.evidence]}]})).knowledge,[note])
+  const extraDir='satrans/runs/'+round.runId
+  const script=extraDir+'/probe.py'
+  await mkdir(join(cwd,extraDir),{recursive:true})
+  await writeFile(join(cwd,script),'# check')
+  const supplemental=await verify({knowledge:[{...note,evidence:[note.evidence,script]}]})
+  assert.deepEqual(supplemental.supplementalArtifacts,[script])
+  assert.deepEqual(supplemental.artifacts,[note.evidence,script])
+  await assert.rejects(verify({artifacts:['satrans/EXPERIMENT_LOG.md'],knowledge:[{...note,evidence:script}]}),/独立/)
+  await assert.rejects(verify({knowledge:[{...note,evidence:extraDir+'/../../result.json'}]}),/knowledge/)
+  await utimes(join(cwd,script),1,1)
+  await assert.rejects(verify({knowledge:[{...note,evidence:script}]}),/未在本轮更新/)
+  for(const evidence of [[],[note.evidence,'../other'],[note.evidence,second],[null],{},'']) {
+    await assert.rejects(verify({knowledge:[{...note,evidence}]}),/knowledge\[0\].evidence/)
+  }
+  await assert.rejects(verify({title:3}),/名称/)
+  await assert.rejects(verify({knowledge:[{...note,title:'x'.repeat(181)}]}),/knowledge\[0\].title/)
+  await save('train-stderr.log','')
+  const log='satrans/train-stderr.log'
+  const withLog=await verify({artifacts:[note.evidence,log]})
+  assert.deepEqual(withLog.emptyLogs,[log])
+  assert.deepEqual(withLog.artifacts,[note.evidence])
+  await assert.rejects(verify({artifacts:[log]}),/产物为空/)
+  await assert.rejects(verify({artifacts:[note.evidence,log],knowledge:[{...note,evidence:log}]}),/knowledge/)
+  await save('empty.csv','')
+  await assert.rejects(verify({artifacts:[note.evidence,'satrans/empty.csv']}),/artifacts\[1\].*为空/)
+  await assert.rejects(verify({artifacts:[note.evidence,'missing.csv']}),/artifacts\[1\].*不存在/)
+  await assert.rejects(verify({knowledge:[{...note,evidence:'other.csv'}]}),/knowledge/)
+  await assert.rejects(verify({metrics:{graz_t_run5:true,single_accuracy:78}}),/Graz/)
+  await assert.rejects(verify({metrics:{graz_t_run5:true,single_accuracy:.78}}),/audit.predictions/)
+  await save('pairs.csv','subject,accuracy,baseline_accuracy\nA,0.9,0.7\nB,0.7,0.8\n')
+  const evidence={artifacts:['satrans/pairs.csv'],audit:{paired:'satrans/pairs.csv'}}
+  const paired={accuracy:.8,improved_subjects:1,delta_pp:5}
+  assert.equal((await verify({...evidence,metrics:paired})).review.status,'match')
+  assert.equal((await verify({...evidence,audit:{paired:'satrans\\pairs.csv'},metrics:paired})).review.status,'match')
+  await assert.rejects(verify({...evidence,metrics:{...paired,accuracy:.82}}),/独立审查未通过/)
+  await assert.rejects(verify({...evidence,audit:{paired:'../outside.csv'}}),/CSV 证据/)
   assert.deepEqual((await verify({metrics:mixed})).metrics, mixed)
   await assert.rejects(verify({artifacts:['satrans/EXPERIMENT_LOG.md']}), /独立/)
   const retry = await prepare(round)
