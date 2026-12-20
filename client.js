@@ -673,6 +673,43 @@ window.__ModuleLoader__.load({
       .rw input,.rw select {background:var(--paper);color:inherit;border:1px solid var(--line);padding:8px 12px;border-radius:8px;min-width:0;max-width:100%}
       .rw-search {margin:10px 0 16px}
       .rw-search input {flex:1;min-width:min(180px,100%)}
+      .rw-memory article {border-top:1px solid var(--line);padding:15px 0;display:grid;gap:7px;overflow-wrap:anywhere}
+      .rw-memory article p {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:var(--muted)}
+      .rw-memory article>.rw-link {font-size:15px;font-weight:600;color:var(--ink)}
+      .rw-memory mark {border-radius:3px;background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--accent-text)}
+      .rw-memory .rw-kind {font-size:12px;background:var(--surface);color:var(--muted);padding:2px 7px;border-radius:5px}
+      .rw-memory .rw-kind.finding,.rw-memory .rw-kind.experiment {background:var(--soft);color:var(--accent-text)}
+      .rw-memory article>.rw-line .rw-link {font-size:12px}
+      .rw-memory .rw-summary {padding:12px 0}
+      .rw-memory .rw-tabs {padding-left:0}
+      .rw-tools-nav {margin:0 0 14px}
+      .rw-tools-nav .rw-tabs {gap:6px;padding:0}
+      .rw-tools-nav .rw-tabs button[aria-pressed=true] {color:var(--accent-text);background:var(--soft)}
+      .rw-map select {max-width:100%;padding:7px}
+      .rw-map-scroll {overflow-x:auto;margin:18px 0}
+      .rw-map-inner {min-width:680px}
+      .rw-network {position:relative;height:330px;margin:8px 0 16px;border-radius:12px;background:radial-gradient(var(--line) .7px,transparent .8px) 0 0/16px 16px,var(--surface)}
+      .rw-network svg {width:100%;height:100%;position:absolute;inset:0}
+      .rw .rw-vertex {width:27%;position:absolute;transform:translateY(-50%);padding:10px 13px;background:var(--paper);border:1px solid var(--line);border-radius:11px;text-align:left;color:var(--ink);box-shadow:0 2px 6px #0f111509}
+      .rw-vertex span,.rw-vertex strong {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .rw-vertex span {font-size:12px;color:var(--muted);margin-bottom:4px}
+      .rw .rw-vertex.current {width:26%;padding:17px;background:var(--brand);color:white;border-color:transparent}
+      .rw .rw-vertex.current span {color:inherit}
+      .rw-vertex.current strong {font-size:16px;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+      .rw .rw-vertex:hover {border-color:var(--brand);box-shadow:0 3px 12px #4176e62a}
+      .rw-evidence,.rw-audit {padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+      .rw-evidence {display:flex;align-items:baseline;gap:14px}
+      .rw-evidence small {flex-shrink:0}
+      .rw-evidence strong {flex:1}
+      .rw-audit summary {display:flex;align-items:center;gap:12px}
+      .rw-audit summary strong {flex:1}
+      .rw-audit summary::after {content:'＋';color:var(--muted)}
+      .rw-audit[open] summary::after {content:'−'}
+      .rw-audit p,.rw-audits .rw-summary {padding:10px 0}
+      .rw-flag {padding:4px 8px;border-radius:6px;color:var(--muted);background:var(--surface);font-size:12px}
+      .rw-flag.match {background:var(--soft);color:var(--accent-text)}
+      .rw-flag.attention {background:#ed9f1b20;color:light-dark(#965500,#ffc25e)}
+      .rw-flag.conflict {background:#e5474720;color:light-dark(#b42121,#ffabab)}
       .rw-drawer {position:fixed;margin:0 0 0 auto;inset:0;width:min(580px,100%);height:100%;max-height:100%;max-width:100%;background:var(--paper);color:var(--ink);border:0;padding:0;box-shadow:-10px 0 40px #0f111518;overflow:auto}
       .rw-drawer::backdrop {background:#0f111550}
       .rw-drawer header {position:sticky;top:0;background:var(--paper);padding:16px 22px;border-bottom:1px solid var(--line);z-index:1}
@@ -733,6 +770,35 @@ window.__ModuleLoader__.load({
       @container(max-width:800px){.rw-grid{grid-template-columns:minmax(0,1fr)}.rw .ar-switch{gap:18px}.rw-stats button{padding:0 10px}.rw-card{padding:14px}.rw-table button span{max-width:38cqw}}
       @container(max-width:510px){.rw-stats{grid-template-columns:repeat(3,1fr);row-gap:12px}.rw-stats button:nth-child(3){border:none}.rw-stats b{font-size:21px}.rw .ar-content{padding:12px}.rw h1{font-size:19px}.rw-grid{gap:12px}.rw .rw-table button span{max-width:130px}.rw .ar-switch{height:auto;gap:0 16px;flex-wrap:wrap}.rw .ar-switch button{height:38px}.rw-card{padding:12px}}
 
+
+      /* task display profile: dimension cards, metric rows, model design flow */
+      .rw-dims {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:12px;margin:16px 0}
+      .rw-dim {background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;display:grid;gap:10px;align-content:start;box-shadow:0 2px 6px #0f111504}
+      .rw-dim>h3 {margin:0;font-size:14px;font-weight:600}
+      .rw-dim>small {display:block;color:var(--muted);font-size:12px;line-height:1.55;margin:0}
+      .rw-metric {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;text-align:left;color:inherit;background:none;border:0;border-top:1px solid var(--line);padding:9px 0 0;margin:0;width:100%;min-width:0}
+      .rw-metric:first-of-type {border-top:0;padding-top:2px}
+      .rw-metric:hover .rw-metricLabel {color:var(--accent-text)}
+      .rw-metric .rw-metricLabel {grid-column:1/-1;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+      .rw-metric b {font-size:20px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      .rw-metric>span:last-child {font-size:12px;color:var(--muted);white-space:nowrap;font-style:normal}
+      .rw-delta {font-style:normal}
+      .rw-delta.good {color:var(--accent-text)}
+      .rw-delta.bad {color:var(--muted)}
+      .rw-design {display:grid;gap:12px;align-content:start}
+      .rw-design .rw-summary {margin:0}
+      .rw-stages {display:grid;gap:11px;margin:2px 0}
+      .rw-stage {display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start}
+      .rw-stageNo {width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--accent-text);font-size:12px;font-weight:600;margin-top:1px}
+      .rw-stage strong {display:block;font-size:13px;font-weight:600;margin-bottom:2px}
+      .rw-stage p {margin:0;color:var(--muted);font-size:12.5px;line-height:1.65}
+      .rw-checks {margin:0;padding-left:18px;color:var(--muted);font-size:12.5px;line-height:1.7}
+      .rw-designFoot {border-top:1px solid var(--line);padding-top:11px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+      .rw-designFoot span {font-variant-numeric:tabular-nums}
+      .rw-metricGroup {border-top:1px solid var(--line);padding:8px 0}
+      .rw-metricGroup:first-of-type {border-top:0}
+      .rw-metricGroup h4 {margin:4px 0 2px;font-size:13px;font-weight:600}
+      .rw-metricGroup small {color:var(--muted);font-size:11px;font-weight:400}
 
     `;
 
@@ -897,7 +963,10 @@ window.__ModuleLoader__.load({
             const response = await fetch(path, { cache: 'no-store' });
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || '读取大任务失败');
-            if (!disposed) { setProjects(data); setError(''); }
+            if (!disposed) {
+              setProjects(data); setError('');
+              setControlError(prev => prev && data.some(p => p.id===prev.id && p.chainActive && !p.paused) ? null : prev);
+            }
           } catch (err) {
             if (!disposed) setError(err.message);
           } finally {
@@ -932,16 +1001,17 @@ window.__ModuleLoader__.load({
             const stats = c ? [`已完成 ${c.done}/${c.total}`, c.running && '执行中 ' + c.running,
               c.stopped && '已中止 ' + c.stopped, c.sent && '待核实 ' + c.sent,
               p.ideas != null ? '科研清单待办 ' + p.ideas : '待执行 ' + c.pending].filter(Boolean).join(' · ') : '';
-            const action = p.paused ? (p.lab?.recheck && !p.chainActive ? '复验并继续' : '启动') : '暂停';
+            const blocked = p.lab?.blocked;
+            const action = p.paused ? '启动' : '暂停';
             const status = projectStatus(p);
             const numbers = p.lab && [['累计阶段',p.lab.total],['完成实验',p.lab.experiments],['有效灵感',p.lab.effective],['待验证',p.ideas]];
             const hint = p.paused ? (p.chainActive ? '恢复自动接续' : c?.stopped ? '先复验已有结果，再继续执行' : '启动科研') : '本轮结束后暂停，不中断当前训练';
-            const message = controlError?.id === p.id ? controlError.message : p.problem;
+            const message = controlError?.id === p.id ? controlError.message : blocked || p.problem;
             return h('div', { key:p.id, className:'ar-projectRow' },
               h('button', { type: 'button', className: 'ar-project', 'aria-label': p.name + (p.lab ? ' · 科研概览' : ' · 查看子任务'), onClick: () => onEnter(p) },
               h('span', { className: 'ar-projectInfo' },
                 h('span',{className:'rw-line'},h('span', { className: 'ar-projectName' }, p.name),
-                  pill(p.lab?.recheck && !p.chainActive?'待验收':status,status==='需处理'?'bad':p.chainActive?'good':''),
+                  pill(blocked?'实验受阻':p.lab?.recheck && !p.chainActive?'待验收':status,blocked||status==='需处理'?'bad':p.chainActive?'good':''),
                   p.workspace && h('small',null,p.workspace)),
                 p.lab ? h('span',{className:'rw-numbers'},numbers.map(([name,value])=>value!=null &&
                   h('span',{key:name},h('b',null,value),h('small',null,name)))) : h('span',{className:'ar-summary'},stats),
@@ -955,13 +1025,13 @@ window.__ModuleLoader__.load({
               link(p.lab ? '科研概览 →' : '查看子任务 →',()=>onEnter(p)),
               p.lab && h('button', {
                 type:'button', className:'ar-projectToggle ' + (p.paused ? 'start' : 'pause'),
-                title:hint, 'aria-label':action + ' · ' + p.name, disabled:Boolean(busyId),
+                  title:blocked?'请先核对失败原因和已有产物，再重试当前编号':hint, 'aria-label':action + ' · ' + p.name, disabled:Boolean(busyId),
                 onClick: () => toggleProject(p),
               }, h('svg', { width:14, height:14, viewBox:'0 0 16 16', fill:'currentColor', 'aria-hidden':true },
                 h('path', { d:p.paused ? 'M3 1.5v13L14 8z' : 'M3 2h4v12H3zM9 2h4v12H9z' })),
                 busyId === p.id ? '处理中…' : action)),
               message && h('div',{className:'rw-warning',role:'alert'},
-                h('strong',null,controlError?.id===p.id?'操作失败':p.lab?.recheck?'验收异常':'需处理'),
+                h('strong',null,controlError?.id===p.id?'操作失败':blocked?'实验受阻':p.lab?.recheck?'验收异常':'需处理'),
                 h('span',null,(p.lab?.activeIdeaId?'#'+p.lab.activeIdeaId+' · ':'')+message)),
             );
           }),
@@ -1215,7 +1285,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'ar-createBody' },
           h('label', { className: 'ar-field' }, '大任务名称',
             h('input', { autoFocus: true, required: true, maxLength: 60, value: name, disabled: saving,
-              placeholder: '例如：运动想象脑电解码研究', onChange: e => setName(e.target.value) })),
+              placeholder: '例如：实验主题或研究方向', onChange: e => setName(e.target.value) })),
           lockedPrompts && h('p',{className:'ar-summary'},'本轮尚未结束，提示词只读。'),
           h('label', { className: 'ar-field' }, '长期科研目标',
             h('textarea', { required: true, rows: 2, value: goal, readOnly:lockedPrompts, disabled: saving,
@@ -1251,11 +1321,12 @@ window.__ModuleLoader__.load({
           h('p', { className: 'ar-summary' }, lab
             ? '提示词从下一次投递生效，运行设置仅用于新对话。保存不会中断训练或自动续跑。'
             : '每轮自动附加同一份验收约定。保存后需手动启动，持续运行会消耗模型额度和训练资源。'),
-          project && !lab && h('p', { className: 'ar-summary' }, '保留旧对话和已执行记录。尚未执行的灵感由智能体从清单自主选择。')),
+          project && !lab && h('p', { className: 'ar-summary' }, '保留旧对话和已执行记录。尚未执行的灵感由智能体从清单自主选择。'),
+          !project && h('p', { className: 'ar-summary' }, '创建时会自动调用大模型，按任务目标与实验上下文识别应展示的指标、评价维度与模型设计；模型不可用时改用规则推断，可在任务设置中重新识别。')),
         h('footer', { className: 'ar-createFoot' },
           error && h('span', { className: 'ar-error', role: 'alert' }, error),
           h('button', { className: 'ar-btn ar-cancel', type: 'button', disabled: saving, onClick: onClose }, '取消'),
-          h('button', { className: 'ar-btn ar-btnPrimary', type: 'submit', disabled: saving || !valid }, saving ? '保存中…' : project ? '保存设置' : '创建')));
+          h('button', { className: 'ar-btn ar-btnPrimary', type: 'submit', disabled: saving || !valid }, saving ? (project ? '保存中…' : '正在识别指标…') : project ? '保存设置' : '创建')));
     }
 
     function groupExperiments(experiments, ideas, outcomes) {
@@ -1297,6 +1368,110 @@ window.__ModuleLoader__.load({
     const card = (...children)=>h('section',{className:'rw-card'},...children);
     const heading = text=>h('h2',null,text);
     const hint = text=>h('small',null,text);
+    const LEGACY_EEG = lab => (lab?.results||[]).some(r=>r.metrics?.graz_t_run5===true||r.metrics?.hier_mean_acc!=null||r.metrics?.supcon48a_dev_accuracy!=null||r.metrics?.ea_topo_dev_accuracy!=null);
+    function clientUnit(key){
+      if(/(_ms|millis?)$/i.test(key)) return 'ms';
+      if(/(^|_)(bytes?|size|b)$/i.test(key)||/bytes?$/i.test(key)) return 'B';
+      if(/(_s|_sec|seconds?|times?|latency|duration)$/i.test(key)) return 's';
+      if(/(_pct|_percent)$/i.test(key)) return 'pct';
+      if(/(^|_)pp(_|$)/i.test(key)) return 'pp';
+      if(/(passed|pass|valid|ok|exact|adopted)$/i.test(key)) return 'bool';
+      return 'number';
+    }
+    function clientBetter(key,unit){
+      if(/(err|error|wrong|loss|latency|time|duration|bytes?|size|cost)/i.test(key)) return 'lower';
+      if(/(acc|accuracy|speedup|improve|gain|f1|auc|recall|precision)/i.test(key)) return 'higher';
+      return unit==='bool'?'higher':'none';
+    }
+    // Resolve the task-specific display profile. Older snapshots without one fall
+    // back to the legacy EEG branch or a minimal profile inferred from metrics.
+    function profileFor(lab){
+      const p=lab?.metricProfile;
+      if (p && typeof p==='object' && !Array.isArray(p)){
+        if (p.kind==='eeg' || (Array.isArray(p.metrics) && p.metrics.length)) return {
+          version:1, kind:p.kind||'generic', label:p.label||'', summary:p.summary||'', source:p.source||'heuristic',
+          warning:p.warning||'', primary:p.primary||null, chart:p.chart||{}, metrics:p.metrics||[],
+          dimensions:Array.isArray(p.dimensions)?p.dimensions:[], modelDesign:p.modelDesign||null,
+        };
+        if (p.kind==='eeg' || LEGACY_EEG(lab)) return {kind:'eeg',metrics:[],dimensions:[],chart:{},primary:null,label:p.label||'脑机接口科研'};
+      }
+      if (LEGACY_EEG(lab)) return {kind:'eeg',metrics:[],dimensions:[],chart:{},primary:null,label:'脑机接口科研'};
+      const counts=new Map();
+      for (const r of lab?.results||[]){
+        if (r?.phase && r.phase!=='experiment') continue;
+        for (const [k,v] of Object.entries(r?.metrics||{})) if (typeof v==='number' && Number.isFinite(v)) counts.set(k,(counts.get(k)||0)+1);
+      }
+      const keys=[...counts.entries()].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k])=>k);
+      const metrics=keys.map(k=>{const unit=clientUnit(k); return {key:k,label:k,unit,better:clientBetter(k,unit),dimension:'core',hint:''}});
+      const primary=keys[0]||null;
+      return {version:1,kind:'generic',label:lab?.name||'科研任务',summary:'',source:'heuristic',warning:'',
+        primary,chart:{metric:primary,title:'实验进展',note:'按验收顺序排列。'},metrics,
+        dimensions:keys.length?[{id:'core',title:'任务指标',hint:''}]:[],modelDesign:null};
+    }
+    function metricDef(profile,key){
+      const found=profile?.metrics?.find(m=>m.key===key);
+      if (found) return found;
+      const unit=clientUnit(key);
+      return {key,label:key,unit,better:clientBetter(key,unit),dimension:'core',hint:''};
+    }
+    const trimNum=v=>{
+      if (!Number.isFinite(v)) return '—';
+      const abs=Math.abs(v);
+      const digits=abs>=100?2:abs>=10?2:abs>=1?3:4;
+      return v.toLocaleString('zh-CN',{maximumFractionDigits:digits});
+    };
+    function fmtMetric(def,v){
+      if (v===null||v===undefined||v==='') return '—';
+      if (typeof v==='boolean') return v?'是':'否';
+      if (typeof v!=='number'||!Number.isFinite(v)) return String(v);
+      const unit=def?.unit||'number';
+      if (unit==='bool') return v?'是':'否';
+      if (unit==='pct') return trimNum(v)+'%';
+      if (unit==='pp') return (v>0?'+':'')+trimNum(v)+' pp';
+      if (unit==='B'){
+        const a=Math.abs(v);
+        if (a>=1048576) return trimNum(v/1048576)+' MB';
+        if (a>=1024) return trimNum(v/1024)+' KB';
+        return trimNum(v)+' B';
+      }
+      if (unit==='s') return trimNum(v)+' s';
+      if (unit==='ms') return trimNum(v)+' ms';
+      if (unit==='count') return Number.isInteger(v)?String(v):trimNum(v);
+      return trimNum(v);
+    }
+    function signedDelta(def,d){
+      if (!Number.isFinite(d)) return null;
+      const a=Math.abs(d);
+      let body;
+      if (def?.unit==='B'){body=a>=1048576?trimNum(a/1048576)+' MB':a>=1024?trimNum(a/1024)+' KB':trimNum(a)+' B'}
+      else if (def?.unit==='pct') body=trimNum(a)+'%';
+      else if (def?.unit==='s') body=trimNum(a)+' s';
+      else if (def?.unit==='ms') body=trimNum(a)+' ms';
+      else if (def?.unit==='count') body=trimNum(a);
+      else body=trimNum(a);
+      return (d>0?'+':'−')+body;
+    }
+    function deltaTone(def,d,eps=1e-12){
+      if (!Number.isFinite(d)||Math.abs(d)<=eps) return '';
+      if (def?.better==='lower') return d<0?'good':'bad';
+      if (def?.better==='higher') return d>0?'good':'bad';
+      return '';
+    }
+    function statFor(rows,metric){
+      const list=rows.map(x=>({x,v:x.r.metrics?.[metric.key]}))
+        .filter(p=>(typeof p.v==='number'&&Number.isFinite(p.v))||typeof p.v==='boolean');
+      if (!list.length) return null;
+      const numeric=list.filter(p=>typeof p.v==='number');
+      const last=list.at(-1), prev=list.at(-2);
+      let best=null;
+      if (numeric.length && metric.better!=='none'){
+        best=(metric.better==='lower'?Math.min:Math.max)(...numeric.map(p=>p.v));
+        const bestPoint=numeric.find(p=>p.v===best);
+        best={value:best,point:bestPoint};
+      }
+      const delta=numeric.length>=2&&typeof last.v==='number'&&typeof prev.v==='number'?last.v-prev.v:null;
+      return {latest:last.v,lastRun:last.x,prev:prev?.v,delta,count:list.length,best};
+    }
     const segment = (options,value,change)=>h('div',{className:'rw-tabs'},options.map(x=>h('button',{key:x,type:'button','aria-pressed':value===x,onClick:()=>change(x)},x)));
     const matchText = (s,q)=>String(s||'').toLowerCase().includes(q.trim().toLowerCase());
     const topic = s=>[
@@ -1320,10 +1495,13 @@ window.__ModuleLoader__.load({
       46:['accuracy','','','DTW 时间对齐'],47:['','','','双谱特征筛选'],48:['','','','分歧预警'],
       49:['hier_mean_acc','delta_vs_idea38a_pp','','分层解码头'],50:['crossp_mean_acc','delta_vs_idea38a_pp','','同试次正对消融']
     };
-    function describeRun(r,eeg,verdict) {
+    function describeRun(r,eeg,verdict,normalized) {
       const id=String(r.ideaId),m=r.metrics||{};
+      if(!eeg) return {r,id,verdict,name:(r.title||'').replace(/^#\d+\s*/,'')||r.title,metrics:m};
       const spec=eeg && eegFields[id];
       const [a,d,i,name]=spec||['accuracy','delta_pp','',''];
+      if(normalized?.protocol==='Graz T run5') return {r,id,verdict,name:name||r.title.replace(/^#\d+\s*/,''),
+        ...normalized,score:normalized.single??normalized.ensemble};
       const ensemble=spec && ['45','46'].includes(id);
       return {r,id,verdict,name:name||r.title,score:m[a],delta:spec && id==='46' && Number.isFinite(m.frozen_control_accuracy)?
         (m.accuracy-m.frozen_control_accuracy)*100:m[d],improved:m[i||'improved_subjects'],
@@ -1369,6 +1547,123 @@ window.__ModuleLoader__.load({
           canZoom&&link(zoom?'显示全部实验':'聚焦 ≥60%',()=>setZoom(!zoom)))));
     }
 
+    function ProgressChart({rows,profile,inspect}){
+      const numericDefs=(profile.metrics||[]).filter(m=>m.unit!=='bool' && rows.some(x=>Number.isFinite(x.r.metrics?.[m.key])));
+      const fallbackKeys=[];
+      if (!numericDefs.length){
+        for (const x of rows) for (const [k,v] of Object.entries(x.r.metrics||{})) if (typeof v==='number'&&Number.isFinite(v)&&!fallbackKeys.includes(k)) fallbackKeys.push(k);
+      }
+      const keys=(numericDefs.length?numericDefs.map(m=>m.key):fallbackKeys.slice(0,5));
+      const ordered=[profile.chart?.metric,profile.primary,...keys].filter((k,i,a)=>k&&keys.includes(k)&&a.indexOf(k)===i);
+      const [picked,setPicked]=React.useState(ordered[0]||null);
+      React.useEffect(()=>{ if(!picked||!keys.includes(picked)) setPicked(ordered[0]||null); },[keys.join(),picked]);
+      const title=profile.chart?.title||'实验进展';
+      if (!keys.length) return card(heading(title),hint('暂无可绘制的数值指标；实验记录数值指标后将自动生成进展图。'));
+      const key=picked&&keys.includes(picked)?picked:ordered[0]||keys[0];
+      const def=metricDef(profile,key);
+      const points=rows.map(x=>({x,r:x.r,v:x.r.metrics?.[key]})).filter(p=>Number.isFinite(p.v));
+      const [focus,setFocus]=React.useState(null);
+      const chosen=points.find(p=>p.r.runId===focus)||points.at(-1);
+      const picker=ordered.length<=4
+        ? segment(ordered.map(k=>metricDef(profile,k).label),def.label,label=>{const match=ordered.find(k=>metricDef(profile,k).label===label);if(match)setPicked(match)})
+        : h('select',{'aria-label':'选择进展图画指标',value:key,onChange:e=>setPicked(e.target.value)},ordered.map(k=>h('option',{key:k,value:k},metricDef(profile,k).label)));
+      const values=points.map(p=>p.v);
+      const min=Math.min(...values),max=Math.max(...values);
+      const raw=(max-min)||Math.abs(max)||1;
+      const steps=[0.001,0.002,0.005,0.01,0.02,0.05,0.1,0.2,0.5,1,2,5,10,20,50,100,200,500,1000];
+      const step=steps.find(n=>raw/n<=4)||raw/4;
+      let low=Math.floor((min-step*0.6)/step)*step;
+      let high=Math.ceil((max+step*0.6)/step)*step;
+      if (min>=0&&low<0) low=0;
+      if (high<=low) high=low+step;
+      const width=Math.max(560,80+44*points.length);
+      const plotLeft=62,plotRight=width-16,plotTop=18,plotBottom=148;
+      const x=i=>plotLeft+(plotRight-plotLeft)*(points.length===1?.5:i/(points.length-1));
+      const y=v=>plotBottom-(plotBottom-plotTop)*(v-low)/(high-low);
+      const ticks=Array.from({length:5},(_,i)=>high-(high-low)*i/4);
+      const coords=points.map((p,i)=>x(i)+','+y(p.v)).join(' ');
+      const bestVal=def.better==='lower'?min:def.better==='higher'?max:null;
+      const direction=def.better==='lower'?'越低越好':def.better==='higher'?'越高越好':'';
+      const firstV=values[0],lastV=values.at(-1);
+      const tickEls=ticks.map(v=>h('g',{key:v},
+        h('line',{x1:plotLeft,x2:plotRight,y1:y(v),y2:y(v),stroke:'var(--line)',strokeDasharray:'4 4'}),
+        h('text',{x:0,y:y(v)+4},fmtMetric(def,v))));
+      const pointEls=points.map((p,i)=>{
+        const onPick=()=>inspect(p.x);
+        return h('g',{key:p.r.runId,role:'button',tabIndex:0,
+          'aria-label':'#'+p.x.id+' '+p.x.name+' '+fmtMetric(def,p.v),
+          onMouseEnter:()=>setFocus(p.r.runId),onFocus:()=>setFocus(p.r.runId),
+          onClick:onPick,onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onPick()}}},
+          h('circle',{cx:x(i),cy:y(p.v),r:10,fill:'transparent'}),
+          h('circle',{cx:x(i),cy:y(p.v),r:chosen===p?6:4.5,stroke:'var(--paper)',strokeWidth:1.6,fill:p.x.verdict==='good'?'var(--brand)':'var(--subtle)'}),
+          h('text',{x:x(i),y:166,textAnchor:'middle'},'#'+p.x.id),
+          h('text',{className:'rw-value',x:x(i),y:181,textAnchor:'middle'},fmtMetric(def,p.v)));
+      });
+      const area=h('polygon',{points:coords+' '+x(values.length-1)+','+plotBottom+' '+x(0)+','+plotBottom,fill:'var(--brand)',opacity:.065});
+      const lineEl=h('polyline',{points:coords,stroke:'var(--brand)',strokeWidth:2.4,fill:'none',strokeLinejoin:'round'});
+      const bestLine=bestVal!=null?h('line',{x1:plotLeft,x2:plotRight,y1:y(bestVal),y2:y(bestVal),stroke:'var(--brand)',strokeDasharray:'5 5',opacity:.7}):null;
+      const chartSvg=h('svg',{viewBox:'0 0 '+width+' 186',style:{minWidth:width*1.25},className:'rw-chart','aria-label':(profile.label||'任务')+' · '+def.label+'，按验收顺序排列'},
+        tickEls,area,lineEl,bestLine,pointEls);
+      const body = !chosen ? hint('暂未记录可比较的'+def.label) : h(React.Fragment, null,
+        hint((profile.chart?.note||'按验收顺序排列。')+(direction?' '+def.label+' '+direction+'。':'')),
+        h('div',{className:'rw-scrollChart'}, chartSvg),
+        rowOf(chosen&&link('#'+chosen.x.id+' '+chosen.x.name+' · '+fmtMetric(def,chosen.v),()=>inspect(chosen.x)),
+          points.length>=2&&hint('首 '+fmtMetric(def,firstV)+' → 末 '+fmtMetric(def,lastV)+(bestVal!=null?' · 最优 '+fmtMetric(def,bestVal):''))),
+        rowOf(hint('点颜色区分判定（有效/其他）；虚线为最优观测值。'+(bestVal!=null?' '+direction+'。':''))));
+      return card(rowOf(heading(title),picker), body);
+    }
+
+    function DimensionCards({rows,profile,inspect}){
+      const dims=profile.dimensions||[];
+      const defs=profile.metrics||[];
+      if(!dims.length||!defs.length) return null;
+      const groups=dims.map(d=>({...d,metrics:defs.filter(m=>m.dimension===d.id)}))
+        .concat(defs.some(m=>!dims.some(d=>d.id===m.dimension))?[{id:'_other',title:'其他指标',hint:'未归类的其他指标',metrics:defs.filter(m=>!dims.some(d=>d.id===m.dimension))}]:[])
+        .filter(g=>g.metrics.length);
+      if(!groups.length) return null;
+      const source={preset:'内置模板',llm:'大模型识别',heuristic:'规则推断',user:'手动配置'}[profile.source]||profile.source||'';
+      const dimEls=groups.map(dim=>{
+        const metricEls=dim.metrics.map(m=>{
+          const stat=statFor(rows,m);
+          if(!stat) return h('div',{className:'rw-metric',key:m.key},h('span',{className:'rw-metricLabel'},m.label),h('b',null,'—'),h('span',null,'暂无实测'));
+          const shown=fmtMetric(m,stat.latest);
+          const delta=stat.delta!=null?signedDelta(m,stat.delta):null;
+          const tone=stat.delta!=null?deltaTone(m,stat.delta):'';
+          const deltaEl=delta
+            ? h('em',{className:'rw-delta '+tone},(tone==='good'?'改善 ':tone==='bad'?'变差 ':'变化 ')+delta)
+            : hint('#'+stat.lastRun.id+' · '+stat.count+' 次记录');
+          return h('button',{type:'button',className:'rw-metric',key:m.key,title:m.hint||m.key,onClick:()=>inspect(stat.lastRun)},
+            h('span',{className:'rw-metricLabel'},m.label),
+            h('b',null,shown),
+            h('span',null,deltaEl,
+              stat.best&&m.better!=='none'&&stat.count>1?hint(' · 最优 '+fmtMetric(m,stat.best.value)):''));
+        });
+        return h('div',{className:'rw-dim',key:dim.id},
+          line(h('h3',null,dim.title),hint(dim.metrics.length+' 项')),
+          dim.hint&&h('small',null,dim.hint),
+          metricEls);
+      });
+      return h('section',{className:'rw-dims','aria-label':'任务指标维度'},dimEls);
+    }
+
+    function ModelDesignCard({profile,best,inspect,loading,onRefresh,note}){
+      const design=profile.modelDesign;
+      const stages=design?.stages||[];
+      return h('section',{className:'rw-card rw-design','aria-label':'模型设计'},
+        rowOf(heading(design?.title||'模型设计'),onRefresh&&link(loading?'识别中…':'重新识别指标',onRefresh)),
+        design?.summary&&h('p',{className:'rw-summary'},design.summary),
+        stages.length?h('div',{className:'rw-stages'},stages.map((st,i)=>h('div',{className:'rw-stage',key:i},
+          h('span',{className:'rw-stageNo'},String(i+1)),
+          h('div',null,h('strong',null,st.name),h('p',null,st.detail))))):hint('尚未生成本任务的模型设计说明，可点击「重新识别指标」。'),
+        design?.checkpoints?.length>0&&h('ul',{className:'rw-checks'},design.checkpoints.map((c,i)=>h('li',{key:i},c))),
+        design?.caution&&hint('提醒 · '+design.caution),
+        h('div',{className:'rw-designFoot'},
+          best?h(React.Fragment,null,hint('当前最佳候选'),link('#'+best.id+' '+best.name,()=>inspect(best)),
+            h('span',null,fmtMetric(metricDef(profile,profile.primary),best.r.metrics?.[profile.primary]))):hint('暂无已通过判定的候选'),
+          note&&hint(note),
+          profile.warning&&hint('规则回退：'+profile.warning)));
+    }
+
     // Render research notes as text nodes only, including untrusted agent output.
     function inline(text) {
       return text.split(/(\*\*[^*\n]+\*\*|\x60[^\x60\n]+\x60)/g).map((s,i)=>s.startsWith('**')?h('strong',{key:i},s.slice(2,-2)):s.charCodeAt(0)===96?h('code',{key:i},s.slice(1,-1)):s);
@@ -1407,7 +1702,254 @@ window.__ModuleLoader__.load({
     }
 
 
-    function LabDetail({ state, project, onBack, onEdit, toggle, recheck, open, resume, busy, error }) {
+
+    async function memoryAPI(project,body,signal){
+      const response=await fetch('/api/auto-round/memory?project='+encodeURIComponent(project),{
+        method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const json=await response.json();
+      if(!response.ok)throw Error(json.error||'知识库请求失败');
+      return json;
+    }
+    function KnowledgeTools(props){
+      const {project,defaultId,button,article,byRun,inspect}=props;
+      const [mode,select]=React.useState('知识检索');
+      const [data,setData]=React.useState(null);
+      const [loading,wait]=React.useState(false);
+      const [error,fail]=React.useState('');
+      const active=React.useRef(null);
+      React.useEffect(()=>()=>active.current?.abort(),[]);
+      const run=async(body,done=setData)=>{
+        active.current?.abort();
+        const c=active.current=new AbortController();
+        wait(true);fail('');
+        try{const result=await memoryAPI(project,body,c.signal);if(!c.signal.aborted)done(result)}
+        catch(e){if(!c.signal.aborted)fail(e.message)}
+        finally{if(!c.signal.aborted)wait(false)}
+      };
+      const switchTo=key=>{
+        active.current?.abort();wait(false);fail('');select(key);setData(null);
+        const action={'知识图谱':'graph','跨课题迁移':'peers','独立审查':'reviews'}[key];
+        if(action)run({action});
+      };
+      return h('div',null,
+        h('div',{className:'rw-tools-nav'},segment(['知识检索','知识图谱','跨课题迁移','独立审查'],mode,switchTo)),
+        mode==='知识检索'&&h(ResearchMemory,props),
+        error&&h('p',{role:'alert',className:'ar-notice'},error),
+        loading&&h('p',{role:'status',className:'ar-notice'},'正在读取并核对课题记录…'),
+        data&&mode==='知识图谱'&&h(KnowledgeGraph,{data,defaultId,button,article,byRun,inspect,run}),
+        data&&mode==='独立审查'&&h(AuditList,{data,byRun,inspect,run,button,loading}),
+        data&&mode==='跨课题迁移'&&h(Transfer,{data,button,run,loading}));
+    }
+
+    function KnowledgeGraph({data,defaultId,button,article,byRun,inspect,run}){
+      const {nodes,citations}=data;
+      const [focus,setFocus]=React.useState(defaultId);
+      const [pages,setPages]=React.useState([0,0,0]);
+      const [kind,setKind]=React.useState('全部');
+      if(!nodes.length)return card(heading('知识图谱'),hint('录入灵感或验收首个实验后即可浏览关联。'));
+      const index=new Map(nodes.map(n=>[n.id,n]));
+      const current=index.get(focus)||nodes[0], item=byRun.get(current.run);
+      const select=id=>{setFocus(id);setPages([0,0,0]);setKind('全部')};
+      const label=n=>byRun.get(n.run)?.name?.replace(/^#\d+\s*/,'')||n.title.replace(/^#\d+\s*/,'');
+      const toggle=(i,p)=>setPages(pages.map((v,k)=>k===i?p:v));
+      const pager=(i,list,size)=>list.length>size&&line(
+        button('‹',()=>toggle(i,pages[i]-1),!pages[i]),hint((pages[i]+1)+' / '+Math.ceil(list.length/size)),
+        button('›',()=>toggle(i,pages[i]+1),(pages[i]+1)*size>=list.length));
+      const sides=[
+        nodes.filter(n=>current.refs.includes(n.id)||current.control===n.id),
+        nodes.filter(n=>n.refs.includes(current.id)||n.control===current.id)
+      ];
+      const isControl=(n,i)=>i===0?current.control===n.id:n.control===current.id;
+      const visible=sides.map((arr,i)=>arr.sort((a,b)=>Number(isControl(b,i))-Number(isControl(a,i))||
+        b.id.localeCompare(a.id,'en',{numeric:true})).slice(pages[i]*4,pages[i]*4+4));
+      const y=(j,n)=>50+(j-(n-1)/2)*25;
+      const connector=(n,i,j)=>h('path',{key:i+'-'+n.id,fill:'none',vectorEffect:'non-scaling-stroke',
+        stroke:isControl(n,i)?'var(--brand)':'var(--subtle)',strokeWidth:isControl(n,i)?2:1.2,
+        strokeDasharray:isControl(n,i)?undefined:'4 4',d:i===0?'M27 '+y(j,visible[0].length)+' C33 '+y(j,visible[0].length)+' 31 50 37 50':
+          'M63 50 C69 50 67 '+y(j,visible[1].length)+' 73 '+y(j,visible[1].length)});
+      const node=(n,i,j)=>{
+        const center=i===2,r=byRun.get(n.run);
+        return h('button',{key:i+'-'+n.id,type:'button',title:n.title,
+          className:'rw-vertex'+(center?' current':''),style:{left:['0%','73%','37%'][i],top:(center?50:y(j,visible[i].length))+'%'},
+          onClick:()=>center?(r?inspect(r):detail({id:n.card})):select(n.id)},
+          h('span',null,'#'+n.id+' · '+(center?(r?tones[r.verdict]:'灵感'):isControl(n,i)?(i?'以此为对照':'主对照'):'提及')+
+            (Number.isFinite(r?.score)?'  '+pct(r.score):'')),h('strong',null,label(n)));
+      };
+      const kinds={finding:'发现',method:'方法与日志',paper:'文献线索',review:'复盘'};
+      const relevance=c=>c.idea===current.id?3:c.title.match(/#(\d+[a-z]?)/i)?.[1]===current.id?2:c.title.includes('#'+current.id)?1:0;
+      const evidence=current.evidence.map(id=>citations[id]).filter(c=>kind==='全部'||kinds[c.kind]===kind)
+        .sort((a,b)=>relevance(b)-relevance(a));
+      const detail=c=>run({action:'citation',id:c.id},v=>article(v.title||'资料已更新',v.body?v.origin+'\n\n'+v.body:'请刷新图谱。'));
+      return h('section',{className:'rw-card rw-map'},
+        rowOf(heading('知识图谱'),h('select',{'aria-label':'选择中心节点',value:current.id,onChange:e=>select(e.target.value)},
+          [...nodes].sort((a,b)=>b.id.localeCompare(a.id,'en',{numeric:true})).map(n=>h('option',{key:n.id,value:n.id},'#'+n.id+' '+label(n).slice(0,40))))),
+        hint(nodes.length+' 个实验与灵感节点 · 实线表示评分主对照，虚线表示原文提及。点击两侧节点切换中心。'),
+        h('div',{className:'rw-map-scroll'},h('div',{className:'rw-map-inner'},
+          rowOf(line(h('b',null,'本项引用 · '+sides[0].length),pager(0,sides[0],4)),line(h('b',null,'引用本项 · '+sides[1].length),pager(1,sides[1],4))),
+          h('div',{className:'rw-network'},
+            h('svg',{viewBox:'0 0 100 100',preserveAspectRatio:'none','aria-hidden':true},visible.flatMap((a,i)=>a.map((n,j)=>connector(n,i,j)))),
+            visible.map((arr,i)=>arr.map((n,j)=>node(n,i,j))),node(current,2,0)))),
+        rowOf(heading('关联资料 · '+evidence.length),segment(['全部',...Object.values(kinds)],kind,v=>{setKind(v);toggle(2,0)})),
+        evidence.slice(pages[2]*6,pages[2]*6+6).map(c=>h('div',{key:c.id,className:'rw-evidence'},hint(kinds[c.kind]),link(c.title,()=>detail(c)))),
+        !evidence.length&&hint('暂无该类资料'),pager(2,evidence,6));
+    }
+
+    function Transfer({data,button,run,loading}){
+      const available=data.peers.filter(p=>p.incoming);
+      const [source,setSource]=React.useState('');
+      const [text,setText]=React.useState('');
+      const [result,setResult]=React.useState(null);
+      const peer=available.find(p=>p.id===source)||available[0];
+      const pin=(p,enabled)=>run({action:'pin',peer:p.source,run:p.run,digest:p.digest,enabled});
+      const search=()=>{if(peer&&text.trim())run({action:'transfer',peer:peer.id,query:text},setResult)};
+      const entry=(p,saved)=>h('article',{key:p.source+p.run},
+        rowOf(hint(p.name+' · '+p.run.slice(0,8)+' · '+(p.kind==='negative'?'来源实验未通过':'来源实验')+' · 本课题未验证'),
+          button(saved?'取消引用':'引用到后续轮次',()=>pin(p,!saved),loading)),
+        h('b',null,p.title),h('div',null,p.excerpt));
+      return h('section',{className:'rw-card rw-memory'},
+        heading('跨课题知识迁移'),
+        h('p',{className:'rw-summary'},'仅共享已验收实验的标题、摘要节选、判定和编号。引用只作为待验证线索，不合并成绩或自动入队。'),
+        h('h3',null,'允许以下课题检索本课题'),
+        !data.peers.length&&h('div',{className:'ar-notice'},'当前只有一个科研课题。添加第二个课题后，可在这里逐个授权。'),
+        data.peers.map(p=>h('div',{className:'rw-evidence',key:p.id},
+          h('strong',null,p.name),hint(p.incoming?'对方已向本课题开放':'对方未开放'),
+          button(p.outgoing?'停止共享':'允许共享',()=>run({action:'grant',peer:p.id,enabled:!p.outgoing}),loading))),
+        hint('停止共享会撤销该方向的后续引用。已生成的轮次快照和对话仍保留。'),
+        h('div',{className:'rw-summary'},heading('检索其他课题')),
+        !peer?hint('请在来源课题的跨课题迁移页向本课题开放共享。'):
+          h('form',{className:'rw-line rw-search',onSubmit:e=>{e.preventDefault();search()}},
+            h('select',{'aria-label':'来源课题',value:peer.id,onChange:e=>{setSource(e.target.value);setResult(null)},disabled:loading},
+              available.map(p=>h('option',{key:p.id,value:p.id},p.name))),
+            h('input',{type:'search',value:text,maxLength:280,placeholder:'检索可迁移的方法或失败经验',onChange:e=>setText(e.target.value)}),
+            button('跨课题检索',search,loading||!text.trim(),true)),
+        result?.warning&&hint(result.warning),
+        result&&!result.hits.length&&hint('未找到相关实验。'),
+        result?.hits.map(p=>entry(p,data.pins.some(x=>x.source===p.source&&x.run===p.run))),
+        h('div',{className:'rw-summary'},heading('已引用 · '+data.pins.length),hint('每轮最多带入最近引用的 3 条。来源更新后需重新确认。')),
+        data.pins.map(p=>entry(p,true)));
+    }
+
+    function AuditList({data,byRun,inspect,run,button,loading}){
+      const labels={conflict:'不一致',attention:'需留意',limited:'证据不足',match:'复算一致',pending:'待复算'};
+      const [filter,setFilter]=React.useState('全部');
+      const reports=data.reviews, count=v=>reports.filter(x=>x.status===v).length;
+      const order=Object.keys(labels);
+      const fmt=(name,x)=>name.endsWith('准确率')?(x*100).toFixed(4)+'%':String(+x.toFixed(5));
+      return h('section',{className:'rw-card rw-audits'},
+        rowOf(heading('独立科研审查'),button('重新复算全部',()=>run({action:'recheck'}),loading,true)),
+        h('p',{className:'rw-summary'},'按已登记的开发集预测或配对表独立复算。数字一致仅代表所列指标吻合，不证明泛化能力、训练过程无泄漏或假设成立。'),
+        segment(['全部',...Object.values(labels)],filter,setFilter),
+        h('div',{className:'rw-summary'},hint(order.map(v=>labels[v]+' '+count(v)).join('　')+'　共 '+reports.reduce((s,r)=>s+r.checks.length,0)+' 项核对')),
+        reports.filter(r=>filter==='全部'||filter===labels[r.status]).sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status)).map(r=>{
+          const item=byRun.get(r.run);
+          return h('details',{className:'rw-audit',key:r.run+r.at},
+            h('summary',null,h('span',{className:'rw-flag '+r.status},labels[r.status]),h('strong',null,'#'+r.idea+' '+(item?.name||r.title||'')),hint(r.checks.length+' 项')),
+            r.notes.map((v,i)=>h('p',{key:i},v)),
+            r.checks.length>0&&h('div',{className:'rw-table'},h('table',null,h('thead',null,h('tr',null,...['指标','记录','复算','核对'].map(x=>h('th',{key:x},x)))),
+              h('tbody',null,r.checks.map(c=>h('tr',{key:c.name},h('td',null,c.name),h('td',null,fmt(c.name,c.reported)),
+                h('td',null,fmt(c.name,c.computed)),h('td',null,c.ok?'一致':'有差异')))))),
+            r.bySubject&&h('p',null,hint('逐人变化（pp）　'+r.bySubject.map((x,i)=>'A0'+(i+1)+' '+(x>0?'+':'')+x.toFixed(2)).join('　'))),
+            r.files.map(f=>h('p',{key:f.path},hint(f.path+' · SHA-256 '+f.sha256))),
+            r.split&&h('p',null,hint('Graz T run5 · '+r.split)),
+            rowOf(hint(r.at?dateOf(r.at):''),item&&link('查看原实验',()=>inspect(item))));
+        }));
+    }
+
+    function ResearchMemory({project,initial,inspect,byRun,article,button}) {
+      const kinds={'':'全部',experiment:'实验',negative:'未通过',idea:'灵感',finding:'发现',method:'方法与日志',paper:'文献线索',review:'复盘',protocol:'协议'};
+      const [text,setText]=React.useState(initial);
+      const [params,setParams]=React.useState({query:initial,kind:'',page:0,lexical:false});
+      const [data,setData]=React.useState(null);
+      const [loading,setLoading]=React.useState(true);
+      const [error,setError]=React.useState('');
+      React.useEffect(()=>{
+        const abort=new AbortController();
+        setLoading(true);setError('');
+        fetch('/api/auto-round/memory?project='+encodeURIComponent(project),{method:'POST',signal:abort.signal,
+          headers:{'Content-Type':'application/json'},body:JSON.stringify(params)})
+          .then(async response=>{const json=await response.json();if(!response.ok)throw Error(json.error||'检索失败');
+            if(!abort.signal.aborted)setData(json)})
+          .catch(e=>{if(!abort.signal.aborted)setError(e.message)})
+          .finally(()=>{if(!abort.signal.aborted)setLoading(false)});
+        return ()=>abort.abort();
+      },[project,params]);
+      const search=(query,kind=params.kind)=>{setText(query);setParams({...params,query:query.trim(),kind,page:0})};
+      const modes=['混合检索','仅全文'];
+      const compact=s=>s.replace(/\*\*|\x60/g,'').replace(/^[\s*-]+/,'').replace(/runId\s+[a-f0-9-]{8,}[，,、]?/gi,'');
+      const preview=c=>{
+        const raw=compact(c.excerpt||c.body.slice(0,260));
+        const excerpt=c.kind==='idea'?raw.replace(/^\|[^|]+\|[^|]+\|/,'').replace(/\s*\|\s*/g,' '):raw;
+        const q=params.query, at=q?excerpt.toLowerCase().indexOf(q.toLowerCase()):-1;
+        return at<0?excerpt:h(React.Fragment,null,excerpt.slice(0,at),h('mark',null,excerpt.slice(at,at+q.length)),excerpt.slice(at+q.length));
+      };
+      return h('section',{className:'rw-card rw-memory'},
+        rowOf(heading('科研知识库'),segment(modes,modes[+params.lexical],v=>setParams({...params,lexical:v===modes[1],page:0}))),
+        h('form',{className:'rw-line rw-search',onSubmit:e=>{e.preventDefault();search(text)}},
+          h('input',{type:'search',maxLength:280,value:text,'aria-label':'检索科研知识',placeholder:'输入研究问题、关键词或实验编号，例如 #49',onChange:e=>setText(e.target.value)}),
+          button('检索',()=>search(text),loading,true),params.query&&link('清空',()=>search('',''))),
+        h('div',{className:'rw-tabs'},Object.entries(kinds).map(([key,label])=>
+          h('button',{key,type:'button','aria-pressed':params.kind===key,onClick:()=>search(text,key)},
+            label+(data?' '+(data.counts[key||'all']||0):'')))),
+        h('div',{className:'rw-summary',role:'status'},error||hint(loading?'正在检索本课题记录…':
+          data.warning||((data.mode==='hybrid'?'本地语义 + 全文 · '+data.vectors+' 个向量片段':data.mode==='lexical'?'全文与编号匹配':'按类别浏览本课题记录')+
+          ' · '+data.total+' 条'+(params.query?' · 按相关性排序，请核对原始证据':'')))),
+        !loading&&!error&&data&&h(React.Fragment,null,
+          data.hits.map(c=>{
+            const item=byRun.get(c.run);
+            return h('article',{key:c.id},
+              line(h('span',{className:'rw-kind '+c.kind},kinds[c.kind]),hint(c.origin),
+                Number.isFinite(item?.score)&&hint('准确率 '+pct(item.score)),Number.isFinite(item?.delta)&&hint('主对比 '+pp(item.delta))),
+              link(compact(c.title).replace(/（[，、]/g,'（'),()=>item?inspect(item):article(c.title,c.origin+'\n\n'+c.body)),
+              h('p',null,preview(c)),
+              line(item&&link('查看实验与产物',()=>inspect(item)),
+                c.idea&&link('关联 #'+c.idea,()=>search('#'+c.idea,'')),
+                c.refs.length>0&&hint('提及'),...c.refs.map(id=>h('button',{type:'button',key:id,className:'rw-link',onClick:()=>search('#'+id,'')},'#'+id)),
+                link('查找相似记录',()=>search(c.title.replace(/^#\d+\s*/,''),''))));
+          }),
+          data.total>12&&rowOf(button('上一页',()=>setParams({...params,page:data.page-1}),!data.page),
+            hint((data.page+1)+' / '+Math.ceil(data.total/12)),
+            button('下一页',()=>setParams({...params,page:data.page+1}),(data.page+1)*12>=data.total))));
+    }
+
+    function ExperimentMetrics({r,profile,isEEG}){
+      const metrics=r.metrics||{};
+      const defs=profile?.metrics||[];
+      const legacyFormat=(k,v)=>{
+        if (typeof v==='boolean') return v?'是':'否';
+        if (typeof v!=='number') return String(v);
+        if (/(accuracy|_acc)$/.test(k)) return pct(v);
+        if (/(^pp_|_pp\b|_pp_)/.test(k)) return v.toFixed(2)+' pp';
+        return Number.isInteger(v)?String(v):v.toFixed(4);
+      };
+      const fmt=(def,v)=>isEEG?legacyFormat(def.key,v):fmtMetric(def,v);
+      const known=new Set(defs.map(m=>m.key));
+      const groups=[];
+      if (isEEG||!defs.length){
+        groups.push({title:null,items:Object.keys(metrics).map(k=>metricDef(profile,k))});
+      } else {
+        for (const dim of (profile.dimensions||[])){
+          const items=defs.filter(m=>m.dimension===dim.id && Object.prototype.hasOwnProperty.call(metrics,m.key));
+          if (items.length) groups.push({title:dim.title,items});
+        }
+        const rest=defs.filter(m=>(!profile.dimensions||!profile.dimensions.some(d=>d.id===m.dimension)) && Object.prototype.hasOwnProperty.call(metrics,m.key));
+        if (rest.length) groups.push({title:null,items:rest});
+        const extra=Object.keys(metrics).filter(k=>!known.has(k));
+        if (extra.length) groups.push({title:'其他记录',items:extra.map(k=>metricDef(profile,k))});
+      }
+      return h(React.Fragment,null,heading('实验指标'),
+        groups.map((group,gi)=>h('div',{key:gi,className:'rw-metricGroup'},
+          group.title&&h('h4',null,group.title),
+          h('table',null,h('tbody',null,group.items.map(m=>{
+            const has=Object.prototype.hasOwnProperty.call(metrics,m.key);
+            const v=metrics[m.key];
+            return h('tr',{key:m.key,title:m.hint||m.label},
+              h('td',null,m.label||m.key,h('small',null,' '+m.key)),
+              h('td',{title:String(v)},has?fmt(m,v):'—'));
+          }))))),
+        h('details',{className:'ar-labNote'},h('summary',null,'原始数值'),h('code',null,JSON.stringify(metrics,null,2))));
+    }
+
+    function LabDetail({ state, project, onBack, onEdit, toggle, recheck, open, resume, busy, error, reload }) {
       const [tab, setTab] = React.useState('科研概览');
       const lab = state.lab;
       const displayName = lab.name ?? project.name;
@@ -1432,6 +1974,8 @@ window.__ModuleLoader__.load({
       const [filter,setFilter]=React.useState('');
       const [drawer,setDrawer]=React.useState(null);
       const [mode,setMode]=React.useState('单模型');
+      const [profileBusy,setProfileBusy]=React.useState(false);
+      const [profileNote,setProfileNote]=React.useState('');
       const [library,setLibrary]=React.useState({});
       const [chapter,setChapter]=React.useState('发现');
       const [copied,setCopied]=React.useState(false);
@@ -1445,12 +1989,25 @@ window.__ModuleLoader__.load({
           .catch(()=>{if(!controller.signal.aborted)setLibraryError('资料库加载失败，当前显示面板缓存。')});
         return ()=>controller.abort();
       },[project.id,lab.id,last?.runId,lab.best,lab.findings,lab.log,lab.summary,lab.ideas.map(i=>i.id+i.status).join()]);
-      const tabs=['科研概览','执行历史','灵感库','实验中心','科研发现','任务设置','模型库','科研助手'];
+      const tabs=['科研概览','执行历史','灵感库','实验中心','科研发现','任务设置','模型库','科研助手','知识库'];
       const go=(i,f='')=>{setTab(tabs[i]);setQuery('');setFilter(f);setDrawer(null);setCopied(false)};
       const docs=library.docs||{};
-      const isEEG=lab.results.some(r=>r.metrics?.hier_mean_acc!=null||r.metrics?.supcon48a_dev_accuracy!=null||r.metrics?.ea_topo_dev_accuracy!=null);
+      const profile=profileFor(lab);
+      const isEEG=profile.kind==='eeg';
+      const refreshProfile=async()=>{
+        if(profileBusy) return;
+        setProfileBusy(true);setProfileNote('');
+        try{
+          const response=await fetch('/api/auto-round/profile?project='+encodeURIComponent(project.id),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({})});
+          const data=await response.json().catch(()=>({}));
+          if(!response.ok) throw new Error(data.error||'指标识别失败');
+          setProfileNote(data.warning?'已改用规则推断：'+data.warning:'已按当前任务重新识别指标');
+          await reload?.();
+        }catch(e){ setProfileNote(e.message||String(e)); }
+        finally{ setProfileBusy(false); }
+      };
       const verdicts=new Map(Object.entries(groups).flatMap(([k,list])=>list.map(({r})=>[r.runId,k])));
-      const rows=experiments.map(r=>describeRun(r,isEEG,verdicts.get(r.runId)||'unknown'));
+      const rows=experiments.map(r=>describeRun(r,isEEG,verdicts.get(r.runId)||'unknown',lab.scores?.[r.runId]));
       const latest=[...rows].reverse();
       const byId=new Map(latest.map(x=>[x.id,x]).reverse());
       const activeId=String(lab.activeIdeaId??row?.ideaId??state.history?.find(x=>x.ideaId!=null&&x.sessionId===row?.sessionId)?.ideaId??'');
@@ -1461,7 +2018,15 @@ window.__ModuleLoader__.load({
         const stage=i.id===activeId?(running?'running':'waiting'):i.pending?'pending':item?.verdict||(i.position<0||i.done?'past':'unknown');
         return {...i,stage,item};
       }).sort((a,b)=>b.id.localeCompare(a.id,'en',{numeric:true}));
-      const best=latest.filter(x=>x.verdict==='good' && Number.isFinite(x.single)).sort((a,b)=>b.single-a.single)[0];
+      const primaryDef=profile.primary?metricDef(profile,profile.primary):null;
+      const best=isEEG
+        ? latest.filter(x=>x.verdict==='good' && Number.isFinite(x.single)).sort((a,b)=>b.single-a.single)[0]
+        : latest.filter(x=>x.verdict==='good' && (!primaryDef || typeof x.r.metrics?.[primaryDef.key]==='number')).sort((a,b)=>{
+            if(!primaryDef) return 0;
+            const av=a.r.metrics?.[primaryDef.key]??(primaryDef.better==='lower'?Infinity:-Infinity);
+            const bv=b.r.metrics?.[primaryDef.key]??(primaryDef.better==='lower'?Infinity:-Infinity);
+            return primaryDef.better==='lower'?av-bv:bv-av;
+          })[0];
       const bestDoc=docs['BEST_MODEL.md']||lab.best;
       const knowledge={'发现':docs['FINDINGS.md']||lab.findings,'阶段总结':docs['RESEARCH_SUMMARY.md']||lab.summary,
         '实验日志':docs['EXPERIMENT_LOG.md']||lab.log,'实验协议':docs['EXPERIMENT_PROTOCOL.md'],'最佳模型':bestDoc};
@@ -1475,12 +2040,27 @@ window.__ModuleLoader__.load({
           h('option',{value:''},'全部'),Object.entries(options).map(([v,label])=>h('option',{key:v,value:v},label))));
       const empty=()=>h('p',{className:'ar-summary'},'暂无匹配记录');
       const openRecord=r=>r.sessionId && button('打开关联对话',()=>open(r.sessionId));
-      const table=(items,mini=false)=>!items.length?empty():h('div',{className:'rw-table'},h('table',null,
-        h('thead',null,h('tr',null,['实验',...mini?[]:['准确率','改善人数'],'主对比','判定'].map(t=>h('th',{key:t},t)))),
-        h('tbody',null,items.map(x=>h('tr',{key:x.r.runId,onClick:()=>inspect(x),style:{cursor:'pointer'}},
-          h('td',null,h('button',{type:'button',title:x.r.title},h('span',null,'#'+x.id+'  '+x.name)),!mini&&hint(dateOf(x.r.endedAt))),
-          !mini&&h('td',null,pct(x.score)),!mini&&h('td',null,Number.isFinite(x.improved)?x.improved+(isEEG?'/9':''):'—'),
-          h('td',null,pp(x.delta)),h('td',null,pill(tones[x.verdict],x.verdict)))))));
+      const numericKeys=(isEEG?[]:(profile.metrics||[]).filter(m=>m.unit!=='bool').map(m=>m.key))
+        .filter(k=>latest.some(x=>Number.isFinite(x.r.metrics?.[k])));
+      if(!isEEG && !numericKeys.length){
+        for(const x of latest) for(const [k,v] of Object.entries(x.r.metrics||{})) if(typeof v==='number'&&Number.isFinite(v)&&!numericKeys.includes(k)) numericKeys.push(k);
+      }
+      const table=(items,mini=false)=>{
+        const columnKeys=(isEEG?[]:[profile.primary,...numericKeys].filter((k,i,a)=>k&&numericKeys.includes(k)&&a.indexOf(k)===i)).slice(0,mini?1:2);
+        return !items.length?empty():h('div',{className:'rw-table'},h('table',null,
+        isEEG
+          ? h(React.Fragment,null,
+            h('thead',null,h('tr',null,['实验',...mini?[]:['准确率','改善人数'],'主对比','判定'].map(t=>h('th',{key:t},t)))),
+            h('tbody',null,items.map(x=>h('tr',{key:x.r.runId,onClick:()=>inspect(x),style:{cursor:'pointer'}},
+              h('td',null,h('button',{type:'button',title:x.r.title},h('span',null,'#'+x.id+'  '+x.name)),!mini&&hint(dateOf(x.r.endedAt))),
+              !mini&&h('td',null,pct(x.score)),!mini&&h('td',null,Number.isFinite(x.improved)?x.improved+'/9':'—'),
+              h('td',null,pp(x.delta)),h('td',null,pill(tones[x.verdict],x.verdict))))))
+          : h(React.Fragment,null,
+            h('thead',null,h('tr',null,['实验',...columnKeys.map(k=>metricDef(profile,k).label),'判定'].map((t,i)=>h('th',{key:t+i},t)))),
+            h('tbody',null,items.map(x=>h('tr',{key:x.r.runId,onClick:()=>inspect(x),style:{cursor:'pointer'}},
+              h('td',null,h('button',{type:'button',title:x.r.title},h('span',null,'#'+x.id+'  '+x.name)),!mini&&hint(dateOf(x.r.endedAt))),
+              columnKeys.map(k=>h('td',{key:k},fmtMetric(metricDef(profile,k),x.r.metrics?.[k]))),
+              h('td',null,pill(tones[x.verdict],x.verdict))))))));};
       const ratio=groups.good.length+groups.bad.length;
       const rate=ratio?groups.good.length/ratio:0;
       const detail=()=>{
@@ -1490,49 +2070,58 @@ window.__ModuleLoader__.load({
           drawer.text && prose(drawer.text),
           i && line(pill(tones[i.stage],i.stage),hint(i.status)),
           r && h(React.Fragment,null,h('h3',null,r.title),hint([dateOf(r.endedAt),r.model].filter(Boolean).join(' · ')),
-            h('h3',null,'实验结论'),prose(r.summary),openRecord(r)),
+            h('h3',null,'实验结论'),prose(r.summary),line(openRecord(r),
+              link('查找相关研究',()=>{go(8);setQuery(r.title)}))),
           i?.detail && h('details',{className:'ar-labNote',open:!r},h('summary',null,'研究假设与验收标准'),prose(i.detail.replace(/^\s*\|[^|]*\|[^|]*\|/,'').replace(/\|\s*$/,'').replace(/ \| /g,'\n'))),
-          r && h(React.Fragment,null,heading('实验指标'),
-            h('table',null,h('tbody',null,Object.entries(r.metrics||{}).map(([k,v])=>h('tr',{key:k},
-              h('td',null,k),h('td',{title:String(v)},typeof v==='boolean'?(v?'是':'否'):
-                typeof v!=='number'?String(v):/(accuracy|_acc)$/.test(k)?pct(v):/(^pp_|_pp\b|_pp_)/.test(k)?v.toFixed(2)+' pp':Number.isInteger(v)?v:v.toFixed(4)))))),
-            h('details',{className:'ar-labNote'},h('summary',null,'原始数值'),h('code',null,JSON.stringify(r.metrics,null,2))),
+          r && h(React.Fragment,null,
+            h(ExperimentMetrics,{r,profile,isEEG}),
             h('details',{className:'ar-labNote'},h('summary',null,'实验产物 · '+(r.artifacts||[]).length),(r.artifacts||[]).map((f,j)=>h('p',{key:j},h('code',null,f))))));
       };
       const stats=[['累计阶段',lab.results.length,1],['完成实验',rows.length,3],['有效灵感',groups.good.length,2,'good'],['无效灵感',groups.bad.length,2,'bad'],['待验证灵感',pending.length,2,'pending']];
       const showNotes=(parts)=>h('div',{className:'rw-doc'},parts.length?parts.map((p,j)=>h('details',{key:p.head+j},
         h('summary',null,inline(p.head)),prose(p.body||p.head))):empty());
-      const status=running?(state.paused?'本轮结束后暂停':'执行中'):row&&lab.recheckId?'待验收':state.problem?'需处理':lab.results.length?'已暂停':'待启动';
+      const status=running?(state.paused?'本轮结束后暂停':'执行中'):lab.blocked?'实验受阻':row&&lab.recheckId?'待验收':state.problem?'需处理':lab.results.length?'已暂停':'待启动';
       let view;
-      if(tab===tabs[0]) view=h('div',null,
-        h('div',{className:'rw-stats'},stats.map(([label,n,to,f])=>h('button',{key:label,className:f||'',onClick:()=>go(to,f)},hint(label),h('b',null,n)))),
-        h('div',{className:'rw-grid'},
-          isEEG?h(Trend,{rows,inspect,mode,setMode}):card(heading('近期进展'),last?link(last.title,()=>setDrawer({item:{r:last}})):hint('等待首轮验收'),prose(lab.goal)),
-          h('section',{className:'rw-card rw-hero'},
-            rowOf(heading(best?'单模型最佳候选':'模型记录'),link('模型库 →',()=>go(6))),
-            best?h(React.Fragment,null,
-              h('div',{className:'rw-result'},hint('开发集平均准确率'),
-                h('b',{className:'rw-score'},pct(best.single)),
-                Number.isFinite(best.delta)&&h('span',null,'较主对照 '+pp(best.delta))),
-              h('div',{className:'rw-details'},
-                rowOf(hint('候选模型'),link('#'+best.id+' · '+best.name,()=>inspect(best))),
-                rowOf(hint('开发集'),h('span',null,'Graz T · run5')),
-                rowOf(hint('评估范围'),h('span',null,'9 人 × 3 个随机种子')),
-                rowOf(hint('开发验证'),pill('已通过','good'))))
-              :hint(chapters(bestDoc)[1]?.head||'以最佳模型记录为准'),
-            h('footer',{className:'rw-row'},best&&hint('外部验证结果另计'),
-              link('查看模型记录',()=>article('最佳模型记录',bestDoc))))),
-        h('div',{className:'rw-grid'},
-          card(rowOf(heading('最近实验'),link('全部实验 →',()=>go(3))),table(latest.slice(0,5),true),
-            last&&last.phase!=='experiment'&&link('最近阶段 · '+last.title,()=>setDrawer({item:{r:last}}))),
-          card(rowOf(heading('灵感有效率'),hint('按编号去重')),
-            h('div',{className:'rw-ring',style:{background:ratio?'conic-gradient(var(--brand) '+rate*360+'deg, var(--chart-neutral) 0)':'var(--soft)'}},
-              h('div',null,h('b',null,ratio?(100*rate).toFixed(1)+'%':'—'),hint('已判定 '+ratio+' 条'))),
-            h('div',{className:'ar-verdicts'},verdictCard('有效灵感',groups.good,'var(--brand)'),verdictCard('无效灵感',groups.bad,'var(--chart-neutral)'),
-              groups.unknown.length>0&&verdictCard('未明确判定',groups.unknown,'currentColor')),
-            hint('有效含保留候选，未验收项目不计入。'))),
-        card(rowOf(heading('最新科研发现'),link('知识库 →',()=>go(4))),showNotes(findings.slice(0,2))),
-        h('details',{className:'ar-labNote'},h('summary',null,'长期科研目标'),prose(lab.goal)));
+      if(tab===tabs[0]){
+        const statsBar=h('div',{className:'rw-stats'},stats.map(([label,n,to,f])=>h('button',{key:label,className:f||'',onClick:()=>go(to,f)},hint(label),h('b',null,n))));
+        const recentCard=card(rowOf(heading('最近实验'),link('全部实验 →',()=>go(3))),table(latest.slice(0,5),true),
+          last&&last.phase!=='experiment'&&link('最近阶段 · '+last.title,()=>setDrawer({item:{r:last}})));
+        const verdictsCard=card(rowOf(heading(isEEG?'灵感有效率':'实验有效率'),hint('按编号去重')),
+          h('div',{className:'rw-ring',style:{background:ratio?'conic-gradient(var(--brand) '+rate*360+'deg, var(--chart-neutral) 0)':'var(--soft)'}},
+            h('div',null,h('b',null,ratio?(100*rate).toFixed(1)+'%':'—'),hint('已判定 '+ratio+' 条'))),
+          h('div',{className:'ar-verdicts'},verdictCard('有效灵感',groups.good,'var(--brand)'),verdictCard('无效灵感',groups.bad,'var(--chart-neutral)'),
+            groups.unknown.length>0&&verdictCard('未明确判定',groups.unknown,'currentColor')),
+          hint('有效含保留候选，未验收项目不计入。'));
+        const findingsCard=card(rowOf(heading('最新科研发现'),link('知识库 →',()=>go(8))),showNotes(findings.slice(0,2)));
+        const goalBlock=h('details',{className:'ar-labNote'},h('summary',null,'长期科研目标'),prose(lab.goal));
+        if(isEEG){
+          view=h('div',null,statsBar,
+            h('div',{className:'rw-grid'},
+              h(Trend,{rows,inspect,mode,setMode}),
+              h('section',{className:'rw-card rw-hero'},
+                rowOf(heading(best?'单模型最佳候选':'模型记录'),link('模型库 →',()=>go(6))),
+                best?h(React.Fragment,null,
+                  h('div',{className:'rw-result'},hint('开发集平均准确率'),
+                    h('b',{className:'rw-score'},pct(best.single)),
+                    Number.isFinite(best.delta)&&h('span',null,'较主对照 '+pp(best.delta))),
+                  h('div',{className:'rw-details'},
+                    rowOf(hint('候选模型'),link('#'+best.id+' · '+best.name,()=>inspect(best))),
+                    rowOf(hint('开发集'),h('span',null,'Graz T · run5')),
+                    rowOf(hint('评估范围'),h('span',null,'9 人 × 3 个随机种子')),
+                    rowOf(hint('开发验证'),pill('已通过','good'))))
+                  :hint(chapters(bestDoc)[1]?.head||'以最佳模型记录为准'),
+                h('footer',{className:'rw-row'},best&&hint('外部验证结果另计'),
+                  link('查看模型记录',()=>article('最佳模型记录',bestDoc))))),
+            h('div',{className:'rw-grid'},recentCard,verdictsCard),findingsCard,goalBlock);
+        } else {
+          view=h('div',null,statsBar,
+            h(DimensionCards,{rows,profile,inspect}),
+            h('div',{className:'rw-grid'},
+              h(ProgressChart,{rows,profile,inspect}),
+              h(ModelDesignCard,{profile,best,inspect,loading:profileBusy,onRefresh:refreshProfile,note:profileNote})),
+            h('div',{className:'rw-grid'},recentCard,verdictsCard),findingsCard,goalBlock);
+        }
+      }
       if(tab===tabs[1]) view=card(rowOf(heading('执行历史'),hint('共 '+state.history.length+' 次投递')),
         search('搜索标题、原因或提示词'),h(History,{entries:state.history.filter(x=>matchText([x.title,x.reason,x.prompt,x.ideaId].join(' '),query)),open}));
       if(tab===tabs[2]){
@@ -1546,21 +2135,24 @@ window.__ModuleLoader__.load({
             if(!list.length) return null;
             return h('section',{className:'rw-col',key:title},rowOf(heading(title),hint(list.length+' 条')),
               list.map(i=>h('button',{className:'rw-tile',key:i.id,onClick:()=>showIdea(i)},
-                rowOf(hint('#'+i.id),pill(tones[i.stage],i.stage)),h('p',null,i.title),hint(topic(i.title)))));
+                rowOf(hint('#'+i.id),pill(tones[i.stage],i.stage)),h('p',null,i.title),isEEG&&hint(topic(i.title)))));
           })),hint('按 BACKLOG.md 优先级验证，未标优先级时按编号排序，队列耗尽后先总结再探索。'));
       }
       if(tab===tabs[3]){
         const list=latest.filter(x=>(!filter||filter===x.verdict)&&matchText('#'+x.id+' '+x.name+' '+x.r.title+' '+x.r.summary,query));
         view=card(rowOf(heading('实验中心 · '+list.length),link('实验日志 →',()=>{setChapter('实验日志');go(4)})),
           search('搜索实验、编号或结论',{good:'有效',bad:'无效',unknown:'未判定'}),table(list),
-          hint('主对比以百分点（pp）表示。不同实验的对照可能不同，未识别的指标请打开详情查看。'));
+          hint(isEEG?'主对比以百分点（pp）表示。不同实验的对照可能不同，未识别的指标请打开详情查看。':(profile.chart?.note||'数值指标按任务维度展示；不同实验口径不同时以详情为准。')));
       }
+      if(tab===tabs[8]) view=h(KnowledgeTools,{key:project.id+'-'+query,project:project.id,initial:query,inspect,defaultId:best?.id||latest[0]?.id,
+        byRun:new Map(rows.map(x=>[x.r.runId,x])),article,button});
       if(tab===tabs[4]){
         const parts=chapters(knowledge[chapter]);
         if(chapter!=='最佳模型'&&chapter!=='实验协议') parts.reverse();
-        const filtered=parts.filter(p=>matchText(p.head+' '+p.body,query)&&(!filter||topic(p.head)===filter));
+        const classify=isEEG?topic:()=>'其他';
+        const filtered=parts.filter(p=>matchText(p.head+' '+p.body,query)&&(!filter||classify(p.head)===filter));
         view=card(segment(Object.keys(knowledge),chapter,v=>{setChapter(v);setFilter('');setQuery('')}),
-          search('全文搜索 · 按标题关键词分类',Object.fromEntries(parts.map(p=>[topic(p.head),topic(p.head)]))),
+          search('全文搜索 · 按标题关键词分类',Object.fromEntries(parts.map(p=>[classify(p.head),classify(p.head)]))),
           hint(filtered.length+' 个章节'),showNotes(filtered));
       }
 
@@ -1568,15 +2160,20 @@ window.__ModuleLoader__.load({
         const field = (name,value) => h('div',null,h('dt',null,name),h('dd',null,value));
         const more = (name,text) => h('details',null,h('summary',null,name),
           h('div',{className:'ar-labText'},text || '暂无记录'));
+        const profileSource={preset:'内置模板',llm:'大模型识别',heuristic:'规则推断',user:'手动配置'}[profile.source]||profile.source||'—';
         view = h('section',{className:'rw-card rw-config'},
           rowOf(hint(running||lab.live||lab.waiting ? '本轮运行中，提示词只读。结束后暂停自动接续即可编辑。' : state.paused ? '修改从下一次投递生效，不影响历史记录。' : '请先选择「本轮后暂停」再编辑。'),
-            button('编辑科研设置',onEdit,busy || !state.paused)),
+            button('编辑科研设置',onEdit,busy || !state.paused),
+            button(profileBusy?'识别中…':'重新识别展示指标',refreshProfile,profileBusy)),
+          profileNote&&hint(profileNote),
           h('dl',null,
+            field('指标展示画像',profileSource+' · '+profile.label+' · '+(profile.metrics?.length||0)+' 项指标 / '+(profile.dimensions?.length||0)+' 个维度'),
             field('科研记忆目录',lab.memory === '.' ? '工作区根目录' : lab.memory + '/'),
             field('新建会话权限',permissionLabel(lab.permission)),
             field('模型与推理强度',lab.modelSelection ? [lab.modelSelection.provider,lab.modelSelection.model,
               lab.modelSelection.reasoningEffort ?? '模型默认强度'].join(' · ') : '跟随 DSH 默认模型'),
             field('智能体团队',lab.teamEnabled == null ? '跟随 DSH 默认设置' : lab.teamEnabled ? '已启用' : '已关闭')),
+          profile.summary&&more('任务类型与评价口径',profile.summary),
           more('长期科研目标',lab.goal),
           more('通用科研提示词',lab.prompt),
           more('每轮完整主提示词（含运行约定）',lab.effectivePrompt),
@@ -1587,34 +2184,51 @@ window.__ModuleLoader__.load({
           more('验收规则','DSH 回合正常结束，训练进程已退出，完成标记与本轮一致，检查产物及科研记录。'));
       }
       if(tab===tabs[6]){
-        const families=isEEG?[
-          ['EA + Topo4 · #34',[34,35,36,39,40]],['SupCon · #38a',[38,41,42,43,44,45,49,50]],
-          ['种子集成 · #45',[46,48]]
-        ]:[];
-        const node=(id,label)=>byId.has(id)?link(label,()=>inspect(byId.get(id))):hint(label);
-        view=h('div',null,card(rowOf(heading('模型库'),link('完整记录 →',()=>article('最佳模型记录',bestDoc))),
-          isEEG&&h('div',{className:'ar-labNote'},heading('模型演化 · 单模型路线'),
-            line('MS-Power','→','Topo4','→',node('34','#34 EA'),'→',node('38','#38a SupCon')),
-            h('div',{className:'rw-branch'},line('分类头',node('49','#49 分层解码')),line('推理方式',node('45','#45 三种子集成')))),
-          hint('模型配置与适用范围以登记记录为准。'),showNotes(chapters(bestDoc).filter(p=>p.body.trim()))),
-          h('div',{className:'rw-grid'},families.map(([name,ids])=>{
-            const list=ids.map(id=>byId.get(String(id))).filter(Boolean);
-            return list.length?h('section',{className:'rw-card',key:name},heading(name),hint('基座与相关消融 · 含推理实验'),
-              h('div',{className:'rw-branch'},list.map(x=>h('button',{key:x.id,className:'rw-tile',onClick:()=>inspect(x)},
-                rowOf('#'+x.id+' '+x.name,pill(tones[x.verdict],x.verdict)))))):null;
-          })),card(heading('模型与实验索引'),search('搜索模型名、权重或文件路径'),
-            table(latest.filter(x=>matchText([x.name,x.r.model,...x.r.artifacts||[]].join(' '),query)))));
+        if(isEEG){
+          const families=[
+            ['EA + Topo4 · #34',[34,35,36,39,40]],['SupCon · #38a',[38,41,42,43,44,45,49,50]],
+            ['种子集成 · #45',[46,48]]
+          ];
+          const node=(id,label)=>byId.has(id)?link(label,()=>inspect(byId.get(id))):hint(label);
+          view=h('div',null,card(rowOf(heading('模型库'),link('完整记录 →',()=>article('最佳模型记录',bestDoc))),
+            h('div',{className:'ar-labNote'},heading('模型演化 · 单模型路线'),
+              line('MS-Power','→','Topo4','→',node('34','#34 EA'),'→',node('38','#38a SupCon')),
+              h('div',{className:'rw-branch'},line('分类头',node('49','#49 分层解码')),line('推理方式',node('45','#45 三种子集成')))),
+            hint('模型配置与适用范围以登记记录为准。'),showNotes(chapters(bestDoc).filter(p=>p.body.trim()))),
+            h('div',{className:'rw-grid'},families.map(([name,ids])=>{
+              const list=ids.map(id=>byId.get(String(id))).filter(Boolean);
+              return list.length?h('section',{className:'rw-card',key:name},heading(name),hint('基座与相关消融 · 含推理实验'),
+                h('div',{className:'rw-branch'},list.map(x=>h('button',{key:x.id,className:'rw-tile',onClick:()=>inspect(x)},
+                  rowOf('#'+x.id+' '+x.name,pill(tones[x.verdict],x.verdict)))))):null;
+            })),card(heading('模型与实验索引'),search('搜索模型名、权重或文件路径'),
+              table(latest.filter(x=>matchText([x.name,x.r.model,...x.r.artifacts||[]].join(' '),query)))));
+        } else {
+          view=h('div',null,
+            h(ModelDesignCard,{profile,best,inspect,loading:profileBusy,onRefresh:refreshProfile,note:profileNote}),
+            card(rowOf(heading('模型记录 · '+latest.length),link('最佳模型记录 →',()=>article('最佳模型记录',bestDoc))),
+              search('搜索模型名、产物或说明'),
+              table(latest.filter(x=>matchText([x.name,x.r.model,x.r.title,x.r.summary,...x.r.artifacts||[]].join(' '),query)))),
+            (profile.metrics?.length>0)&&card(heading('指标口径说明'),
+              h('div',{className:'rw-table'},h('table',null,
+                h('thead',null,h('tr',null,['指标','键','单位','方向','口径'].map(t=>h('th',{key:t},t)))),
+                h('tbody',null,profile.metrics.map(m=>h('tr',{key:m.key},
+                  h('td',null,m.label),h('td',null,h('code',null,m.key)),h('td',null,m.unit),
+                  h('td',null,m.better==='lower'?'越低越好':m.better==='higher'?'越高越好':'—'),
+                  h('td',{style:{whiteSpace:'normal',minWidth:'160px'}},m.hint||'—'))))))),
+            bestDoc&&h('details',{className:'ar-labNote'},h('summary',null,'最佳模型记录原文'),prose(bestDoc)));
+        }
       }
       if(tab===tabs[7]){
         const recent=latest.filter(x=>Date.now()-Date.parse(x.r.endedAt)<7*86400000 && Date.now()>=Date.parse(x.r.endedAt));
         const blocked=state.problem||lab.waiting||running;
         const next=blocked?(state.problem||'等待当前轮次结束，再检查验收结果。'):pending.length?'下一条待验证 · #'+pending[0].id+' '+pending[0].title:'队列已空，先复盘有效结果和失败原因。';
-        const report=['近七天科研简报 · '+displayName,'已验收实验 '+recent.length+' 项',...recent.map(x=>dateOf(x.r.endedAt)+'  #'+x.id+' '+x.name+' · '+tones[x.verdict]+' · 主对比 '+pp(x.delta)), '当前进度 · '+next].join('\n');
+        const briefMetric=x=>isEEG?'主对比 '+pp(x.delta):(primaryDef&&x.r.metrics?.[primaryDef.key]!=null?primaryDef.label+' '+fmtMetric(primaryDef,x.r.metrics[primaryDef.key]):'');
+        const report=['近七天科研简报 · '+displayName,'已验收实验 '+recent.length+' 项',...recent.map(x=>dateOf(x.r.endedAt)+'  #'+x.id+' '+x.name+' · '+tones[x.verdict]+(briefMetric(x)?' · '+briefMetric(x):'')), '当前进度 · '+next].join('\n');
         const prompt=['科研目标',lab.goal,'当前进度',next,'请核对已有清单和实验日志，从以下记录提炼三项不重复、可证伪的研究假设。逐项写出唯一变量、对照组、数据边界和停止条件。仅给出草案，不启动训练。',...latest.slice(0,6).map(x=>'#'+x.id+' '+x.r.title+' · '+tones[x.verdict]+' · '+x.r.summary)].join('\n');
         const constraints=[
           '当前进度 · '+next,
           '待验证 '+pending.length+' 项，已判定 '+ratio+' 项，未明确判定 '+groups.unknown.length+' 项。',
-          best?'当前单模型候选 #'+best.id+'，开发准确率 '+pct(best.single)+'。开发结果不能替代外部确认。':'暂无可比较的已通过单模型记录。',
+          isEEG?(best?'当前单模型候选 #'+best.id+'，开发准确率 '+pct(best.single)+'。开发结果不能替代外部确认。':'暂无可比较的已通过单模型记录。'):(best&&primaryDef?'当前最佳候选 #'+best.id+'，'+primaryDef.label+' '+fmtMetric(primaryDef,best.r.metrics?.[primaryDef.key])+'。':'暂无可比较的已通过候选。'),
           ...groups.bad.slice(0,3).map(({r,decision})=>'#'+r.ideaId+' '+r.title+'\n'+(decision||'主判定未通过'))
         ].join('\n\n');
         const drafts={'近七天简报':report,'瓶颈分析':constraints,'选题提示词':prompt};
@@ -1645,10 +2259,10 @@ window.__ModuleLoader__.load({
           lab.live&&h('div',{className:'ar-notice'},[lab.live.title||'训练中',lab.live.pids.length&&'已登记 PID '+lab.live.pids.join('、')].filter(Boolean).join(' · ')),
           (error||state.problem||lab.recheckId||row?.sessionId)&&h('div',{className:'ar-notice'+(error||state.problem?' rw-alert':'')},
             h('div',null,(error||state.problem)&&h('p',{role:'alert'},(activeId?'#'+activeId+' · ':'')+(error||state.problem)),
-              lab.recheckId&&hint('重新验收仅检查现有记录，完成后保持暂停。')),
+              lab.blocked?hint('本轮提交了 blocked。请先核对日志和已完成作业，处理原因后再重试本轮。'):lab.recheckId&&hint('重新验收仅检查现有记录，完成后保持暂停。')),
             row?.sessionId&&link('打开关联对话',()=>open(row.sessionId)),row?.sessionId&&!running&&button('原对话继续执行',()=>resume(row),busy),
-            lab.recheckId&&button('重新验收',recheck,busy)),
-          h('nav',{className:'ar-switch','aria-label':'科研工作台'},[0,2,3,4,6,7,1,5].map(i=>
+            !lab.blocked&&lab.recheckId&&button('重新验收',recheck,busy)),
+          h('nav',{className:'ar-switch','aria-label':'科研工作台'},[0,2,3,8,4,6,7,1,5].map(i=>
             h('button',{key:i,type:'button','aria-pressed':tab===tabs[i],onClick:()=>go(i)},tabs[i]))),
           libraryError&&tab!==tabs[5]&&hint(libraryError),view)),drawer&&detail());
     }
@@ -1668,8 +2282,13 @@ window.__ModuleLoader__.load({
             h('span', { className: 'ar-meta' }, (entry.continued ? '续跑 · ' : '') + label),
             h('button', { className: 'ar-btn ar-btnOutline', type: 'button', onClick: () => open(entry.sessionId) }, '打开关联对话')),
           h('div', { className: 'ar-summary' }, times.length ? times.join(' · ') : '旧版记录 · 未记录时间'),
+          entry.recovery && h('p',{className:'ar-summary'},'异常恢复 #'+entry.recovery.attempt+' · '+
+            entry.recovery.cause+' · '+({hold:'暂停',restart:'重启未完成作业',finalize:'仅验收'}[entry.recovery.decision] || '诊断')+
+            (entry.recovery.reason?' · '+entry.recovery.reason:'')),
+          entry.acceptanceFailures?.map((item,i)=>h('p',{className:'ar-summary',key:'check-'+i},
+            format(item.at)+' · 验收未通过 · '+item.reason)),
           entry.continuations?.length > 0 && h('p', { className:'ar-summary' },
-            '输出上限续写 · ' + entry.continuations.map(item => (item.manual ? '手动 ' : '自动 ') + format(item.sentAt)).join(' · ')),
+            '原对话续写 · ' + entry.continuations.map(item => (item.manual ? '手动 ' : item.cause === 'stall' ? '响应超时 ' : item.cause === 'context' ? '压缩上下文后 ' : '自动 ') + format(item.sentAt)).join(' · ')),
           entry.reason && entry.reason !== 'completed' && h('p', { className: 'ar-summary' },
             entry.resolvedBy ? '重试提交了总结，已复验并采纳原对话的实验结果。' : entry.reason),
           entry.correction?.prompt && h('details',null,h('summary',null,'查看当次补正提示词'),h('pre',null,entry.correction.prompt)),
@@ -1808,7 +2427,7 @@ window.__ModuleLoader__.load({
         h('div', { className:'ar-labEditor' }, h(LabForm, { project, state,
           onClose: () => setConfiguring(false), onSaved: async () => { await refresh(); setConfiguring(false); } })));
       if (state?.lab) return h(LabDetail, { state, project, onBack, onEdit: () => setConfiguring(true),
-        toggle: togglePause, recheck: () => controlProject('recheck'), open: openSession, resume: continueTask, busy: submitting, error: actionError || error });
+        toggle: togglePause, recheck: () => controlProject('recheck'), open: openSession, resume: continueTask, busy: submitting, error: actionError || error, reload: refresh });
       const tasks = state?.tasks ?? [];
       const counts = state?.counts ?? { total: tasks.length, stopped: 0, sent: 0, done: 0, running: 0, pending: 0 };
       const query = search.trim().toLowerCase();
